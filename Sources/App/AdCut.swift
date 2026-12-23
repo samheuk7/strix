@@ -414,12 +414,8 @@ enum AdDetector {
                 "-f", "null", "-",
             ]
             if let res = try? await runProcess(ff, args, lowPriority: options.lowPriority, onStart: onPID, onLine: { line in
-                if let r = line.range(of: #"time=(\d+):(\d+):(\d+\.\d+)"#, options: .regularExpression) {
-                    let p = line[r].dropFirst(5).split(separator: ":").compactMap { Double($0) }
-                    if p.count == 3 {
-                        let frac = min(1.0, (p[0] * 3600 + p[1] * 60 + p[2]) / dur)
-                        onProgress(0.28 + 0.27 * frac, L("광고 전환 장면 분석 중"))
-                    }
+                if let done = ffmpegProgress(line, duration: dur) {
+                    onProgress(0.28 + 0.27 * done, L("광고 전환 장면 분석 중"))
                 }
             }) {
                 let parsed = parseBlackAndSilence(stderr: res.stderr)

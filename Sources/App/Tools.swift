@@ -127,6 +127,19 @@ enum ProcessError: Error, LocalizedError {
     }
 }
 
+/// How far ffmpeg has got (0…1), from a progress line such as "frame=… time=00:01:23.45 …". nil: not a progress line.
+/// Kept out of the callers' closures: the arithmetic there is too slow for some compilers to type-check.
+func ffmpegProgress(_ line: String, duration: Double) -> Double? {
+    guard duration > 0,
+          let r = line.range(of: #"time=(\d+):(\d+):(\d+\.\d+)"#, options: .regularExpression) else { return nil }
+    let parts: [Double] = line[r].dropFirst(5).split(separator: ":").compactMap { Double($0) }
+    guard parts.count == 3 else { return nil }
+    let hours: Double = parts[0] * 3600
+    let minutes: Double = parts[1] * 60
+    let seconds: Double = hours + minutes + parts[2]
+    return min(1, seconds / duration)
+}
+
 /// Runs a process asynchronously. Cancelling the Task terminates the process.
 /// `onLine` receives stderr+stdout lines as they arrive (used for progress parsing).
 func runProcess(_ exe: String, _ args: [String], lowPriority: Bool = false,

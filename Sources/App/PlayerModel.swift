@@ -248,10 +248,8 @@ final class PlayerModel: ObservableObject {
         let dur = max(1, v.duration)
         compatTask = Task { [weak self] in
             let res = try? await runProcess(ff, args, onLine: { line in
-                guard let r = line.range(of: #"time=(\d+):(\d+):(\d+\.\d+)"#, options: .regularExpression) else { return }
-                let p = line[r].dropFirst(5).split(separator: ":").compactMap { Double($0) }
-                guard p.count == 3 else { return }
-                let pct = Int(100 * min(1, (p[0] * 3600 + p[1] * 60 + p[2]) / dur))
+                guard let done = ffmpegProgress(line, duration: dur) else { return }
+                let pct = Int(done * 100)
                 Task { @MainActor in self?.status = L("호환 모드 준비 중… \(pct)%") }
             })
             guard let self, !Task.isCancelled else { return }
