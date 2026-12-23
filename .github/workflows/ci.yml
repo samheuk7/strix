@@ -21,8 +21,11 @@ permissions:
 jobs:
   build:
     name: Build & test (macOS)
-    runs-on: macos-26
-    timeout-minutes: 30
+    # Intel runner: Apple Silicon runners are often out of capacity, and the job is then cancelled before it starts.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer   # macOS 26 SDK (on-device translation); the runner's default Xcode is older
     steps:
       - uses: actions/checkout@v5
 
@@ -72,6 +75,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer   # macOS 26 SDK, same as the build job
       WHISPER_CPP_TAG: v1.9.6                                      # ABI that Sources/CShim/whisper_shim.c mirrors
       WHISPER_CPP_COMMIT: 96ec4d9823e9d0211944172da35f9f29134af990
     steps:
