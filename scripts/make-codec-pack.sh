@@ -44,7 +44,7 @@ for t in ffmpeg ffprobe; do
   [ -x "$BIN/$t" ] || continue
   cp "$BIN/$t" "$STAGE/bin/$t"
   # In the app they find the libraries at ../../Frameworks; in the pack they sit at ../lib.
-  otool -L "$STAGE/bin/$t" | tail -n +2 | awk '{print $1}' | grep '^@executable_path/../../Frameworks/' | while read -r dep; do
+  otool -L "$STAGE/bin/$t" | tail -n +2 | awk '{print $1}' | { grep '^@executable_path/../../Frameworks/' || true; } | while read -r dep; do
     install_name_tool -change "$dep" "@executable_path/../lib/$(basename "$dep")" "$STAGE/bin/$t"
   done
   codesign --force --sign - "$STAGE/bin/$t" >/dev/null 2>&1

@@ -82,9 +82,22 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Install libmpv (Homebrew)
+        if: matrix.arch == 'arm64'
         env:
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: brew install mpv
+
+      # Homebrew has no ready-made Intel files any more (building them here takes longer than the job may run),
+      # so the Intel libmpv and ffmpeg come from this repository's "engines-x86_64" release (scripts/make-intel-engines.sh).
+      - name: Fetch libmpv and ffmpeg (Intel)
+        if: matrix.arch == 'x86_64'
+        run: |
+          curl -fsSL --retry 3 -o /tmp/engines.tar.gz \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/engines-x86_64/strix-engines-x86_64.tar.gz"
+          echo "$(cat scripts/intel-engines.sha256)  /tmp/engines.tar.gz" | shasum -a 256 -c -
+          mkdir -p vendor/engines
+          tar -xzf /tmp/engines.tar.gz -C vendor/engines
+          vendor/engines/bin/ffmpeg -hide_banner -version
 
       - name: Cache whisper.cpp build
         id: whisper-cache
