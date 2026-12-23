@@ -1,0 +1,210 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'licenses/**']
+  pull_request:
+    paths-ignore: ['**.md', 'licenses/**']
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# Private repo: macOS minutes count 10x and each job is rounded up to whole minutes,
+# so build and test share one macOS job, and packaging runs only for v* tags and manual runs.
+jobs:
+  build:
+    name: Build & test (macOS)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          xcrun swiftc --version
+
+      - name: Shell script syntax
+        run: |
+          for f in *.sh scripts/*.sh; do bash -n "$f"; done
+
+      # libmpv / whisper / ffmpeg are optional and loaded at runtime (dlopen),
+      # so the build succeeds without them; bundling steps are skipped on CI.
+      - name: Unit tests
+        run: swift test --parallel
+
+      - name: Build Strix.app
+        run: ./build.sh release
+
+      - name: Verify app bundle
+        run: |
+          test -x build/Strix.app/Contents/MacOS/Strix
+          plutil -lint build/Strix.app/Contents/Info.plist
+          file build/Strix.app/Contents/MacOS/Strix
+
+  # Release builds, one per architecture: the speech engine (whisper.cpp) is inside the app; the playback
+  # codecs (libmpv + FFmpeg, ffmpeg/ffprobe sharing its libraries) go into a separate codec pack that users
+  # download in the app when they need it ("범용 코덱 다운로드"). The app pins the pack's SHA-256.
+  # These take the most macOS minutes, so they run only for v* tags and manual runs (Actions > CI > Run workflow).
+  package:
+    name: Package Strix.app (${{ matrix.label }})
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Strix supports macOS 15 and later. Homebrew bottles (libmpv) require the runner's
+          # macOS version, so build on macOS 15 runners to match.
+          - runner: macos-15
+            arch: arm64
+            label: Apple Silicon
+          - runner: macos-15-intel
+            arch: x86_64
+            label: Intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      WHISPER_CPP_TAG: v1.9.6                                      # ABI that Sources/CShim/whisper_shim.c mirrors
+      WHISPER_CPP_COMMIT: 96ec4d9823e9d0211944172da35f9f29134af990
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install libmpv (Homebrew)
+        env:
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: brew install mpv
+
+      - name: Cache whisper.cpp build
+        id: whisper-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/whisper-install
+          key: whisper-${{ env.WHISPER_CPP_TAG }}-${{ matrix.runner }}-metal-macos15
+
+      - name: Build whisper.cpp ${{ env.WHISPER_CPP_TAG }} (Metal + Accelerate)
+        if: steps.whisper-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --quiet --depth 1 --branch "$WHISPER_CPP_TAG" https://github.com/ggml-org/whisper.cpp.git /tmp/whisper.cpp
+          test "$(git -C /tmp/whisper.cpp rev-parse HEAD)" = "$WHISPER_CPP_COMMIT"
+          SIMD=()
+          if [ "${{ matrix.arch }}" = x86_64 ]; then SIMD=(-DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON); fi
+          cmake -S /tmp/whisper.cpp -B /tmp/whisper-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=ON \
+            -DCMAKE_OSX_ARCHITECTURES="${{ matrix.arch }}" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DCMAKE_INSTALL_PREFIX="$HOME/whisper-install" \
+            -DCMAKE_INSTALL_RPATH="@loader_path" \
+            -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+            -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_SERVER=OFF \
+            -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON \
+            -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
+            "${SIMD[@]+"${SIMD[@]}"}"
+          cmake --build /tmp/whisper-build --config Release -j "$(sysctl -n hw.ncpu)"
+          cmake --install /tmp/whisper-build --config Release
+
+      - name: Stage whisper.cpp where build.sh looks for it
+        run: |
+          mkdir -p "$HOME/lib"
+          cp -a "$HOME"/whisper-install/lib/*.dylib "$HOME/lib/"
+          ls -l "$HOME/lib"
+
+      - name: Version
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V="0.0.0-dev.${GITHUB_RUN_NUMBER}"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Build Strix.app (release)
+        run: ./build.sh release
+
+      - name: Verify the bundle is self-contained
+        run: |
+          APP=build/Strix.app
+          FW="$APP/Contents/Frameworks"
+          test -f "$FW/libwhisper.1.dylib" || { echo "::error::whisper.cpp not bundled"; exit 1; }
+          test -f "$FW/libmpv.2.dylib" || { echo "::error::libmpv not bundled"; exit 1; }
+          lipo -info "$APP/Contents/MacOS/Strix" | grep -q "${{ matrix.arch }}"
+          # Nothing inside may point back at Homebrew, the build machine or this runner's home folder.
+          bad=0
+          for f in "$APP/Contents/MacOS/Strix" "$FW"/*.dylib; do
+            [ -L "$f" ] && continue
+            if otool -L "$f" | tail -n +2 | grep -E '/opt/homebrew|/usr/local|/Users/'; then
+              echo "::error::$f links outside the bundle"; bad=1
+            fi
+          done
+          [ "$bad" = 0 ]
+          # Load the bundled engines from the bundle alone, the way the app's dlopen does.
+          python3 - "$FW" <<'PY'
+          import ctypes, sys
+          fw = sys.argv[1]
+          w = ctypes.CDLL(f"{fw}/libwhisper.1.dylib")
+          w.whisper_version.restype = ctypes.c_char_p
+          print("whisper", w.whisper_version().decode())
+          m = ctypes.CDLL(f"{fw}/libmpv.2.dylib")
+          v = m.mpv_client_api_version()
+          print(f"libmpv client API {v >> 16}.{v & 0xffff}")
+          PY
+          codesign --verify --deep "$APP"
+          du -sh "$APP"
+
+      - name: Codec pack (libmpv + FFmpeg) and pin its SHA-256 in the app
+        run: |
+          CODEC_TAG="v${{ steps.ver.outputs.version }}" scripts/make-codec-pack.sh "${{ steps.ver.outputs.version }}"
+          grep -A4 '"${{ matrix.arch }}"' Sources/App/CodecPackManifest.swift
+
+      - name: Build the app to ship (without codecs)
+        run: |
+          SLIM=1 ./build.sh release
+          APP=build/Strix.app
+          test ! -e "$APP/Contents/Frameworks/libmpv.2.dylib" || { echo "::error::libmpv still inside the slim app"; exit 1; }
+          test -f "$APP/Contents/Frameworks/libwhisper.1.dylib" || { echo "::error::whisper.cpp missing"; exit 1; }
+          codesign --verify --deep "$APP"
+          du -sh "$APP"
+
+      - name: Zip
+        run: |
+          N="Strix-${{ steps.ver.outputs.version }}-macos-${{ matrix.arch }}"
+          mkdir -p dist
+          ditto -c -k --keepParent build/Strix.app "dist/$N.zip"
+          cp "build/strix-codecs-${{ matrix.arch }}.zip" dist/
+          (cd dist && shasum -a 256 "$N.zip" "strix-codecs-${{ matrix.arch }}.zip" > "$N.sha256" && cat "$N.sha256")
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: Strix-macos-${{ matrix.arch }}
+          path: dist/*
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 30 || 3 }}
+
+  release:
+    name: Attach apps to GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Strix-macos-*
+          path: release-assets
+          merge-multiple: true
+      - name: Create release (if needed) and upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Strix ${TAG} (베타)" --prerelease \
+              --notes "Strix.app for Apple Silicon (arm64) and Intel (x86_64). Download the Strix zip for your Mac. strix-codecs-*.zip is downloaded by the app itself when a format needs it (MKV, AVI, WMV…); it contains GPL/LGPL components (licenses and source info inside)."
+          fi
+          gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber

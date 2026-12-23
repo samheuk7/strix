@@ -1,0 +1,9 @@
+build/
+# 로컬 엔진 보관 폴더 (build.sh가 앱에 넣음)
+vendor/
+.build/
+.swiftpm/
+.DS_Store
+*.dSYM/
+# 저장소 정리 전 위치 (옮긴 뒤 남은 로컬 빌드 폴더)
+Strix/

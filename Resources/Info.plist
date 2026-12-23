@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleExecutable</key><string>Strix</string>
+    <key>CFBundleIdentifier</key><string>io.github.samheuk7.strix</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleName</key><string>Strix</string>
+    <key>CFBundleDisplayName</key><string>Strix</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSFaceIDUsageDescription</key><string>Unlocks your library.</string>
+    <key>NSDesktopFolderUsageDescription</key><string>Adds videos in your Desktop folder to the library.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>Adds videos in your Documents folder to the library.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>Adds videos in your Downloads folder to the library.</string>
+    <key>NSRemovableVolumesUsageDescription</key><string>Adds videos on external drives to the library.</string>
+    <key>NSNetworkVolumesUsageDescription</key><string>Adds videos on network drives to the library.</string>
+</dict>
+</plist>

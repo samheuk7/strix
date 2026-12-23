@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Unlocks your library.";
+"NSDesktopFolderUsageDescription" = "Adds videos in your Desktop folder to the library.";
+"NSDocumentsFolderUsageDescription" = "Adds videos in your Documents folder to the library.";
+"NSDownloadsFolderUsageDescription" = "Adds videos in your Downloads folder to the library.";
+"NSRemovableVolumesUsageDescription" = "Adds videos on external drives to the library.";
+"NSNetworkVolumesUsageDescription" = "Adds videos on network drives to the library.";

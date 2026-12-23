@@ -1,0 +1,58 @@
+name: 버그 신고
+description: Strix가 이상하게 동작하거나 멈출 때
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 무슨 일이 있었나요?
+      description: 기대한 동작과 실제 동작을 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 다시 일어나게 하는 순서
+      placeholder: |
+        1. 자막 없는 MKV 영상을 연다
+        2. 재생한다
+        3. …
+  - type: input
+    id: mac
+    attributes:
+      label: Mac 기종
+      description: "Apple 메뉴 > 이 Mac에 관하여 (예: MacBook Pro 16형 2019 Intel, MacBook Air M2)"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 버전
+      placeholder: 예) macOS 26.2
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Strix 버전
+      description: Strix 메뉴 > Strix에 관하여
+  - type: dropdown
+    id: area
+    attributes:
+      label: 관련 기능
+      multiple: true
+      options:
+        - 자막 만들기
+        - 실시간 자막 · 번역
+        - 화면 글자 번역
+        - 재생 · 범용 코덱
+        - 라이브러리 · 검색
+        - 기타
+  - type: textarea
+    id: logs
+    attributes:
+      label: 로그 (있으면)
+      description: |
+        실시간 자막 문제는 터미널에서 `defaults write io.github.samheuk7.strix liveCaptionLog -bool true`로 기록을 켠 뒤
+        다시 재생하고 `~/Library/Logs/Strix/live.log` 내용을 붙여 주세요.
+      render: text

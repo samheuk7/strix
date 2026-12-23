@@ -1,0 +1,125 @@
+import Foundation
+
+/// Text helpers that make subtitle lines translate better.
+enum SubtitleText {
+    /// CJK / kana / hangul characters are written without spaces between words in ja/zh.
+    static func isCJK(_ ch: Character) -> Bool {
+        guard let s = ch.unicodeScalars.first?.value else { return false }
+        return (0x3040...0x30FF).contains(s)      // hiragana, katakana
+            || (0x3400...0x9FFF).contains(s)      // CJK ideographs
+            || (0xF900...0xFAFF).contains(s)
+            || (0xFF66...0xFF9F).contains(s)      // half-width katakana
+            || (0x3000...0x303F).contains(s)      // CJK punctuation
+    }
+
+    /// Joins two pieces of text: no space between Japanese/Chinese characters (a layout line break inside
+    /// "セラ\nピスト" must not become "セラ ピスト"), a single space otherwise.
+    static func join(_ a: String, _ b: String) -> String {
+        let a = a.trimmingCharacters(in: .whitespaces)
+        let b = b.trimmingCharacters(in: .whitespaces)
+        guard let l = a.last, let f = b.first else { return a + b }
+        return (isCJK(l) && isCJK(f)) ? a + b : a + " " + b
+    }
+
+    /// Multi-line cue text → one line for the translator.
+    static func flatten(_ text: String) -> String {
+        text.split(whereSeparator: \.isNewline).map(String.init).reduce("") { $0.isEmpty ? $1 : join($0, $1) }
+    }
+
+    private static let sentenceEnd: Set<Character> = ["。", "！", "？", "!", "?", ".", "…", "♪", "」", "』", ")", "）", "】"]
+
+    private static func isStandalone(_ t: String) -> Bool {
+        // Sound tags like 【音楽】 / (笑) / ♪ stay on their own.
+        let s = t.trimmingCharacters(in: .whitespaces)
+        guard let f = s.first, let l = s.last else { return true }
+        return ("【[(（♪".contains(f) && "】])）♪".contains(l))
+    }
+
+    private static let jaContinuations = ["て", "で", "が", "けど", "けれど", "ので", "から", "を", "に", "は", "と", "の", "し", "も", "って", "たら", "ても", "ながら"]
+
+    /// Conservative: only merge when the line clearly stops mid-sentence (trailing comma, a Japanese
+    /// connective particle, or a Latin line followed by a lowercase continuation).
+    static func continuesSentence(_ text: String, _ next: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard let last = t.last, let first = next.trimmingCharacters(in: .whitespaces).first else { return false }
+        if sentenceEnd.contains(last) { return false }
+        if ",、，".contains(last) { return true }
+        if isCJK(last) { return jaContinuations.contains { t.hasSuffix($0) } }
+        return last.isLetter && first.isLowercase
+    }
+
+    struct Unit {
+        var range: Range<Int>
+        var cue: Cue
+    }
+
+    /// Groups consecutive cues that form one sentence (no sentence-ending mark, short gap) so the
+    /// translator sees the whole sentence instead of fragments. Max 4 cues / 160 chars per unit.
+    static func mergeSentences(_ cues: [Cue]) -> [Unit] {
+        var units: [Unit] = []
+        var i = 0
+        while i < cues.count {
+            var text = flatten(cues[i].text)
+            var j = i + 1
+            if !isStandalone(text) {
+                while j < cues.count, j - i < 4 {
+                    let next = flatten(cues[j].text)
+                    if isStandalone(next) || cues[j].start - cues[j - 1].end > 0.8 || text.count + next.count > 160 { break }
+                    if !continuesSentence(text, next) { break }
+                    text = join(text, next)
+                    j += 1
+                }
+            }
+            var c = cues[i]
+            c.end = cues[j - 1].end
+            c.text = text
+            c.translation = nil
+            units.append(Unit(range: i..<j, cue: c))
+            i = j
+        }
+        return units
+    }
+
+    /// Splits a unit's translation back over its original cues in proportion to the source text length,
+    /// cutting at spaces or punctuation near the ideal point.
+    static func splitTranslation(_ translation: String, over cues: ArraySlice<Cue>) -> [String] {
+        let n = cues.count
+        let chars = Array(translation.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard n > 1, chars.count > 1 else { return [translation] + Array(repeating: "", count: max(0, n - 1)) }
+        let weights = cues.map { Double(max(1, flatten($0.text).count)) }
+        let total = weights.reduce(0, +)
+        let breakable: Set<Character> = [" ", ",", "，", "、", ".", "。", "!", "?", "！", "？", "…"]
+        var cuts: [Int] = []
+        var acc = 0.0
+        var prev = 0
+        for w in weights.dropLast() {
+            acc += w
+            let ideal = Int((acc / total * Double(chars.count)).rounded())
+            let window = max(2, chars.count / (n * 3))
+            var best = -1
+            var bestDist = Int.max
+            let lo = max(prev + 1, ideal - window), hi = min(chars.count - 1, ideal + window)
+            for p in (lo <= hi ? lo...hi : lo...lo) where p > prev && p < chars.count {
+                if breakable.contains(chars[p - 1]) || chars[p] == " " {
+                    let d = abs(p - ideal)
+                    if d < bestDist { best = p; bestDist = d }
+                }
+            }
+            let cut = best > prev ? best : min(chars.count - 1, max(prev + 1, ideal))
+            cuts.append(cut)
+            prev = cut
+        }
+        var pieces: [String] = []
+        var start = 0
+        for c in cuts + [chars.count] {
+            let end = max(start, min(c, chars.count))
+            pieces.append(String(chars[start..<end]).trimmingCharacters(in: .whitespaces))
+            start = end
+        }
+        // Never leave a cue blank when its neighbour has text: borrow the neighbour's text instead.
+        for k in pieces.indices where pieces[k].isEmpty {
+            pieces[k] = k > 0 ? pieces[k - 1] : (pieces.first { !$0.isEmpty } ?? translation)
+        }
+        return pieces
+    }
+}
