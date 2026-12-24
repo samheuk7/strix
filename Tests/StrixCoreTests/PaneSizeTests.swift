@@ -17,6 +17,10 @@ final class PaneSizeTests: XCTestCase {
         XCTAssertEqual(pane.fitted(300, in: 400), 140)
     }
 
+    func testSidebarLeavesRoomForListHeaderInSmallestWindow() {
+        XCTAssertEqual(820 - PaneSize.sidebar.fitted(5000, in: 820), 440)
+    }
+
     func testUnknownWindowSizeKeepsSavedLength() {
         XCTAssertEqual(pane.fitted(600, in: 0), 600)
     }

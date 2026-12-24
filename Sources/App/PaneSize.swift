@@ -9,7 +9,7 @@ struct PaneSize: Equatable {
     /// 맞은편 영상 목록에 항상 남겨 둘 크기
     let reserved: CGFloat
 
-    static let sidebar = PaneSize(key: "sidebarWidth", standard: 210, minimum: 140, reserved: 320)
+    static let sidebar = PaneSize(key: "sidebarWidth", standard: 210, minimum: 140, reserved: 440)   // 목록 위 검색·정렬·썸네일 크기 줄이 들어가는 폭
     static let videoInfo = PaneSize(key: "videoInfoHeight", standard: 230, minimum: 90, reserved: 160)
 
     /// 허용 범위 안으로 맞춥니다. 창 크기를 아직 모르면(0) 최소값만 적용합니다.

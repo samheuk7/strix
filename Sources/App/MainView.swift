@@ -140,6 +140,8 @@ struct MainView: View {
                     .zIndex(3)
             }
         }
+        // 내용이 넘쳐도 아래에서 재는 크기는 창 크기로 고정합니다 (넘친 크기를 재면 끄는 동안 영역이 계속 커짐)
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         // 창 폭에 맞춰 상단 탭 크기 단계를 고릅니다 (넘치면 macOS가 툴바 항목을 ≫ 메뉴로 숨김)
         .background(
             GeometryReader { geo in
@@ -429,6 +431,7 @@ struct SidebarView: View {
 // MARK: - Browser
 
 struct BrowserView: View {
+    @Environment(\.layoutDirection) private var layoutDirection
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var jobs: JobQueue
@@ -604,7 +607,8 @@ struct BrowserView: View {
             return .handled
         }
         if library.viewMode == .grid, press.key == .leftArrow || press.key == .rightArrow, !videos.isEmpty {
-            let step = press.key == .rightArrow ? 1 : -1
+            // 아랍어·히브리어 화면은 격자가 오른쪽부터 채워지므로 왼쪽 화살표가 다음 영상
+            let step = (press.key == .rightArrow) == (layoutDirection == .leftToRight) ? 1 : -1
             let cur = library.selection.first.flatMap { id in videos.firstIndex { $0.id == id } }
             let next = cur.map { max(0, min(videos.count - 1, $0 + step)) } ?? (step > 0 ? 0 : videos.count - 1)
             if press.modifiers.contains(.shift) { library.selection.insert(videos[next].id) }
