@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Låser dit bibliotek op.";
+"NSDesktopFolderUsageDescription" = "Føjer videoer i mappen Skrivebord til biblioteket.";
+"NSDocumentsFolderUsageDescription" = "Føjer videoer i mappen Dokumenter til biblioteket.";
+"NSDownloadsFolderUsageDescription" = "Føjer videoer i mappen Overførsler til biblioteket.";
+"NSRemovableVolumesUsageDescription" = "Føjer videoer på eksterne drev til biblioteket.";
+"NSNetworkVolumesUsageDescription" = "Føjer videoer på netværksdrev til biblioteket.";

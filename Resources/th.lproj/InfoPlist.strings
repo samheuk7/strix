@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "ปลดล็อคคลังของคุณ";
+"NSDesktopFolderUsageDescription" = "เพิ่มวิดีโอในโฟลเดอร์เดสก์ท็อปไปยังคลัง";
+"NSDocumentsFolderUsageDescription" = "เพิ่มวิดีโอในโฟลเดอร์เอกสารไปยังคลัง";
+"NSDownloadsFolderUsageDescription" = "เพิ่มวิดีโอในโฟลเดอร์ดาวน์โหลดไปยังคลัง";
+"NSRemovableVolumesUsageDescription" = "เพิ่มวิดีโอในไดรฟ์ภายนอกไปยังคลัง";
+"NSNetworkVolumesUsageDescription" = "เพิ่มวิดีโอในไดรฟ์เครือข่ายไปยังคลัง";

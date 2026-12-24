@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Entsperrt deine Mediathek.";
+"NSDesktopFolderUsageDescription" = "Fügt Videos im Ordner „Schreibtisch“ zur Mediathek hinzu.";
+"NSDocumentsFolderUsageDescription" = "Fügt Videos im Ordner „Dokumente“ zur Mediathek hinzu.";
+"NSDownloadsFolderUsageDescription" = "Fügt Videos im Ordner „Downloads“ zur Mediathek hinzu.";
+"NSRemovableVolumesUsageDescription" = "Fügt Videos auf externen Laufwerken zur Mediathek hinzu.";
+"NSNetworkVolumesUsageDescription" = "Fügt Videos auf Netzlaufwerken zur Mediathek hinzu.";

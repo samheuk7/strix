@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Odblokowuje Twoją bibliotekę.";
+"NSDesktopFolderUsageDescription" = "Dodaje do biblioteki wideo z folderu Biurko.";
+"NSDocumentsFolderUsageDescription" = "Dodaje do biblioteki wideo z folderu Dokumenty.";
+"NSDownloadsFolderUsageDescription" = "Dodaje do biblioteki wideo z folderu Pobrane rzeczy.";
+"NSRemovableVolumesUsageDescription" = "Dodaje do biblioteki wideo z dysków zewnętrznych.";
+"NSNetworkVolumesUsageDescription" = "Dodaje do biblioteki wideo z dysków sieciowych.";

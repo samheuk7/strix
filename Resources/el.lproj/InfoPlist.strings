@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Ξεκλειδώνει τη βιβλιοθήκη σας.";
+"NSDesktopFolderUsageDescription" = "Προσθέτει στη βιβλιοθήκη βίντεο από τον φάκελο «Γραφείο εργασίας».";
+"NSDocumentsFolderUsageDescription" = "Προσθέτει στη βιβλιοθήκη βίντεο από τον φάκελο «Έγγραφα».";
+"NSDownloadsFolderUsageDescription" = "Προσθέτει στη βιβλιοθήκη βίντεο από τον φάκελο «Λήψεις».";
+"NSRemovableVolumesUsageDescription" = "Προσθέτει στη βιβλιοθήκη βίντεο από εξωτερικούς δίσκους.";
+"NSNetworkVolumesUsageDescription" = "Προσθέτει στη βιβλιοθήκη βίντεο από δίσκους δικτύου.";

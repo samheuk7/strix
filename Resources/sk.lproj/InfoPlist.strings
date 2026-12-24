@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Odomkne vašu knižnicu.";
+"NSDesktopFolderUsageDescription" = "Pridá do knižnice videá z priečinka Plocha.";
+"NSDocumentsFolderUsageDescription" = "Pridá do knižnice videá z priečinka Dokumenty.";
+"NSDownloadsFolderUsageDescription" = "Pridá do knižnice videá z priečinka Stiahnuté.";
+"NSRemovableVolumesUsageDescription" = "Pridá do knižnice videá z externých diskov.";
+"NSNetworkVolumesUsageDescription" = "Pridá do knižnice videá zo sieťových diskov.";

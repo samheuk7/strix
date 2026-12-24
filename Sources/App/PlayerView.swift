@@ -370,6 +370,7 @@ struct ControlsBar: View {
         let tight = availableWidth < 580
         VStack(spacing: compact ? 4 : 6) {
             SeekBar(model: model)
+                .environment(\.layoutDirection, .leftToRight)   // 재생 시간은 어느 언어에서나 왼쪽에서 오른쪽으로 흐름
             HStack(spacing: compact ? 9 : 14) {
                 Button { model.togglePause() } label: { Image(systemName: model.paused ? "play.fill" : "pause.fill").frame(width: 20) }
                 Button { model.stopPlayback() } label: { Image(systemName: "stop.fill") }
@@ -841,6 +842,7 @@ struct ScreenTextOverlay: View {
                     .accessibilityLabel(L("화면 글자 \(item.original), 번역 \(item.translated)"))
             }
         }
+        .environment(\.layoutDirection, .leftToRight)   // 화면 좌표는 언어와 관계없이 왼쪽 위 기준
     }
 
     /// Where an aspect-fit picture of `video` size sits inside `container`.

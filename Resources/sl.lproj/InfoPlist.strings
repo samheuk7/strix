@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Odklene vašo knjižnico.";
+"NSDesktopFolderUsageDescription" = "V knjižnico doda videe iz mape Namizje.";
+"NSDocumentsFolderUsageDescription" = "V knjižnico doda videe iz mape Dokumenti.";
+"NSDownloadsFolderUsageDescription" = "V knjižnico doda videe iz mape Prenosi.";
+"NSRemovableVolumesUsageDescription" = "V knjižnico doda videe z zunanjih diskov.";
+"NSNetworkVolumesUsageDescription" = "V knjižnico doda videe z omrežnih diskov.";

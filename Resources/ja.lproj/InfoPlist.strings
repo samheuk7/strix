@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "ライブラリのロックを解除します。";
+"NSDesktopFolderUsageDescription" = "デスクトップフォルダのビデオをライブラリに追加します。";
+"NSDocumentsFolderUsageDescription" = "書類フォルダのビデオをライブラリに追加します。";
+"NSDownloadsFolderUsageDescription" = "ダウンロードフォルダのビデオをライブラリに追加します。";
+"NSRemovableVolumesUsageDescription" = "外付けドライブのビデオをライブラリに追加します。";
+"NSNetworkVolumesUsageDescription" = "ネットワークドライブのビデオをライブラリに追加します。";

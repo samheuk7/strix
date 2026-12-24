@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Desbloqueia a sua biblioteca.";
+"NSDesktopFolderUsageDescription" = "Adiciona à biblioteca os vídeos da pasta Secretária.";
+"NSDocumentsFolderUsageDescription" = "Adiciona à biblioteca os vídeos da pasta Documentos.";
+"NSDownloadsFolderUsageDescription" = "Adiciona à biblioteca os vídeos da pasta Descargas.";
+"NSRemovableVolumesUsageDescription" = "Adiciona à biblioteca os vídeos de discos externos.";
+"NSNetworkVolumesUsageDescription" = "Adiciona à biblioteca os vídeos de discos de rede.";

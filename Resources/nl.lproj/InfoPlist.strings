@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Ontgrendelt je bibliotheek.";
+"NSDesktopFolderUsageDescription" = "Voegt video’s in de map Bureaublad toe aan de bibliotheek.";
+"NSDocumentsFolderUsageDescription" = "Voegt video’s in de map Documenten toe aan de bibliotheek.";
+"NSDownloadsFolderUsageDescription" = "Voegt video’s in de map Downloads toe aan de bibliotheek.";
+"NSRemovableVolumesUsageDescription" = "Voegt video’s op externe schijven toe aan de bibliotheek.";
+"NSNetworkVolumesUsageDescription" = "Voegt video’s op netwerkschijven toe aan de bibliotheek.";

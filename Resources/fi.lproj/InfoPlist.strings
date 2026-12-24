@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Avaa kirjastosi lukituksen.";
+"NSDesktopFolderUsageDescription" = "Lisää Työpöytä-kansion videot kirjastoon.";
+"NSDocumentsFolderUsageDescription" = "Lisää Dokumentit-kansion videot kirjastoon.";
+"NSDownloadsFolderUsageDescription" = "Lisää Lataukset-kansion videot kirjastoon.";
+"NSRemovableVolumesUsageDescription" = "Lisää ulkoisten levyjen videot kirjastoon.";
+"NSNetworkVolumesUsageDescription" = "Lisää verkkolevyjen videot kirjastoon.";

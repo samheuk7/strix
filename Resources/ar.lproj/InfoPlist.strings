@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "لفتح قفل مكتبتك.";
+"NSDesktopFolderUsageDescription" = "لإضافة فيديوهات مجلد سطح المكتب إلى المكتبة.";
+"NSDocumentsFolderUsageDescription" = "لإضافة فيديوهات مجلد المستندات إلى المكتبة.";
+"NSDownloadsFolderUsageDescription" = "لإضافة فيديوهات مجلد التنزيلات إلى المكتبة.";
+"NSRemovableVolumesUsageDescription" = "لإضافة فيديوهات الأقراص الخارجية إلى المكتبة.";
+"NSNetworkVolumesUsageDescription" = "لإضافة فيديوهات أقراص الشبكة إلى المكتبة.";

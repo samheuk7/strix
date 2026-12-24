@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "用於解鎖您的資料庫。";
+"NSDesktopFolderUsageDescription" = "將「桌面」檔案夾中的影片加入資料庫。";
+"NSDocumentsFolderUsageDescription" = "將「文件」檔案夾中的影片加入資料庫。";
+"NSDownloadsFolderUsageDescription" = "將「下載項目」檔案夾中的影片加入資料庫。";
+"NSRemovableVolumesUsageDescription" = "將外接硬碟上的影片加入資料庫。";
+"NSNetworkVolumesUsageDescription" = "將網路硬碟上的影片加入資料庫。";

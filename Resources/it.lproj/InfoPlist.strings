@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Sblocca la tua libreria.";
+"NSDesktopFolderUsageDescription" = "Aggiunge alla libreria i video della cartella Scrivania.";
+"NSDocumentsFolderUsageDescription" = "Aggiunge alla libreria i video della cartella Documenti.";
+"NSDownloadsFolderUsageDescription" = "Aggiunge alla libreria i video della cartella Download.";
+"NSRemovableVolumesUsageDescription" = "Aggiunge alla libreria i video delle unità esterne.";
+"NSNetworkVolumesUsageDescription" = "Aggiunge alla libreria i video delle unità di rete.";

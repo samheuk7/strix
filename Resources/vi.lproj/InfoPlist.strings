@@ -1,0 +1,6 @@
+"NSFaceIDUsageDescription" = "Mở khóa thư viện của bạn.";
+"NSDesktopFolderUsageDescription" = "Thêm video trong thư mục Màn hình nền vào thư viện.";
+"NSDocumentsFolderUsageDescription" = "Thêm video trong thư mục Tài liệu vào thư viện.";
+"NSDownloadsFolderUsageDescription" = "Thêm video trong thư mục Tải về vào thư viện.";
+"NSRemovableVolumesUsageDescription" = "Thêm video trên ổ đĩa ngoài vào thư viện.";
+"NSNetworkVolumesUsageDescription" = "Thêm video trên ổ đĩa mạng vào thư viện.";
