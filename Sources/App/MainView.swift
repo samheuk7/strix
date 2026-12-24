@@ -75,6 +75,10 @@ struct MainView: View {
     @State private var hostWindow: NSWindow?
     @State private var didApplyInitialSize = false
     @State private var topTabLayout: TopTabLayout = .full
+    /// 사이드바·목록·영상 정보가 나눠 쓰는 창 안쪽 크기
+    @State private var paneArea: CGSize = .zero
+    @State private var sidebarWidth = PaneSize.sidebar.load()
+    @State private var videoInfoHeight = PaneSize.videoInfo.load()
     @AppStorage("lastSettingsTab") private var lastSettingsTabRaw = SettingsSectionTab.power.rawValue
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
@@ -94,52 +98,22 @@ struct MainView: View {
             HStack(spacing: 0) {
                 if app.showSidebar {
                     SidebarView()
-                        .frame(width: 210)
+                        .frame(width: PaneSize.sidebar.fitted(sidebarWidth, in: paneArea.width))
                         .transition(.move(edge: .leading))
-                    Divider()
+                    PaneDivider(pane: .sidebar, placement: .trailingEdge, total: paneArea.width, length: $sidebarWidth)
                 }
 
-                Group {
+                VStack(spacing: 0) {
+                    content
+                        .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
                     if showVideoInfo && showsBrowserList {
-                        VSplitView {
-                            content
-                                .frame(minWidth: 320, maxWidth: .infinity, minHeight: 200, maxHeight: .infinity)
-                            VStack(spacing: 0) {
-                                HStack(spacing: 6) {
-                                    Label(L("영상 정보"), systemImage: "info.circle")
-                                        .font(.caption.bold())
-                                        .foregroundStyle(.secondary)
-                                    Spacer()
-                                    Button {
-                                        withAnimation(.spring(duration: 0.25, bounce: 0.05)) {
-                                            showVideoInfo = false
-                                        }
-                                    } label: {
-                                        Image(systemName: "chevron.down")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel(L("영상 정보 패널 닫기"))
-                                    .help(L("영상 정보 패널 닫기"))
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 5)
-                                .background(.bar)
-                                Divider()
-                                InspectorView()
-                            }
-                            .frame(minHeight: 155, idealHeight: 230, maxHeight: 420)
+                        PaneDivider(pane: .videoInfo, placement: .topEdge, total: paneArea.height, length: $videoInfoHeight)
+                        videoInfoPanel
+                            .frame(height: PaneSize.videoInfo.fitted(videoInfoHeight, in: paneArea.height))
                             .transition(.move(edge: .bottom))
-                        }
-                    } else {
-                        content
-                            .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-
             }
 
             if let req = app.nowPlaying {
@@ -170,8 +144,8 @@ struct MainView: View {
         .background(
             GeometryReader { geo in
                 Color.clear
-                    .onAppear { updateTopTabLayout(geo.size.width) }
-                    .onChange(of: geo.size.width) { _, w in updateTopTabLayout(w) }
+                    .onAppear { paneArea = geo.size; updateTopTabLayout(geo.size.width) }
+                    .onChange(of: geo.size) { _, size in paneArea = size; updateTopTabLayout(size.width) }
             }
         )
         // 상단 탭 바로 아래: 진행 중인 작업의 실시간 진행 막대 (작업이 없으면 보이지 않음)
@@ -229,6 +203,34 @@ struct MainView: View {
                     .environmentObject(settings)
                     .environmentObject(library)
             }
+        }
+    }
+
+    private var videoInfoPanel: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Label(L("영상 정보"), systemImage: "info.circle")
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    withAnimation(.spring(duration: 0.25, bounce: 0.05)) {
+                        showVideoInfo = false
+                    }
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("영상 정보 패널 닫기"))
+                .help(L("영상 정보 패널 닫기"))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(.bar)
+            Divider()
+            InspectorView()
         }
     }
 
@@ -698,6 +700,8 @@ struct GridBrowser: View {
                             .overlay(Rectangle().stroke(Color.accentColor.opacity(0.8), lineWidth: 1))
                             .frame(width: r.width, height: r.height)
                             .offset(x: r.minX, y: r.minY)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .environment(\.layoutDirection, .leftToRight)   // 마우스 좌표는 언어와 관계없이 왼쪽 위 기준
                             .allowsHitTesting(false)
                     }
                 }
@@ -901,6 +905,7 @@ struct StripFrame: View {
                 .offset(x: -g.size.width * CGFloat(min(index, count - 1)))
         }
         .clipped()
+        .environment(\.layoutDirection, .leftToRight)   // 장면 띠는 왼쪽부터 시간순
     }
 }
 
