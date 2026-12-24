@@ -540,7 +540,7 @@ struct BrowserView: View {
             .fixedSize()
 
             if library.viewMode == .grid {
-                Slider(value: $settings.gridSize, in: 150...380).frame(width: 80).help(L("썸네일 크기"))
+                Slider(value: $settings.gridSize, in: 80...380).frame(width: 80).help(L("썸네일 크기"))
             }
         }
     }
@@ -665,12 +665,13 @@ struct GridBrowser: View {
             let availW = max(160, geo.size.width)
             let compact = availW < 560
             let pad: CGFloat = compact ? 10 : 16
-            let colSpacing: CGFloat = compact ? 10 : 14
+            let smallCards = settings.gridSize < VideoCard.smallWidth
+            let colSpacing: CGFloat = compact || smallCards ? 10 : 14
             let effectiveMin = min(settings.gridSize, max(135, availW - pad * 2))
             ScrollView {
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: effectiveMin, maximum: max(effectiveMin * 1.5, effectiveMin + 60)), spacing: colSpacing)],
-                    spacing: compact ? 12 : 18
+                    spacing: compact || smallCards ? 12 : 18
                 ) {
                     ForEach(videos) { v in
                         VideoCard(video: v, selected: library.selection.contains(v.id))
@@ -806,6 +807,8 @@ struct GridBrowser: View {
 }
 
 struct VideoCard: View {
+    /// 썸네일 크기가 이보다 작으면 글자를 줄이고 해상도 배지를 숨깁니다.
+    static let smallWidth: Double = 120
     let video: Video
     let selected: Bool
     @EnvironmentObject var library: LibraryStore
@@ -823,7 +826,7 @@ struct VideoCard: View {
                     let isCompactCard = geo.size.width < 175
                     VStack {
                         HStack(spacing: isCompactCard ? 3 : 4) {
-                            if !video.resolutionLabel.isEmpty { pill(video.resolutionLabel) }
+                            if !video.resolutionLabel.isEmpty && geo.size.width >= Self.smallWidth { pill(video.resolutionLabel) }
                             if video.hasSubtitles { pill(L("자막"), color: .blue) }
                             if !isCompactCard && video.audioTracks > 1 { pill(L("음성 \(video.audioTracks)")) }
                             Spacer()
@@ -855,12 +858,12 @@ struct VideoCard: View {
                 }
             }
             .aspectRatio(16 / 9, contentMode: .fit)
-            Text(video.title).font(.system(size: 12, weight: .medium)).lineLimit(2).truncationMode(.middle)
+            Text(video.title).font(.system(size: settings.gridSize < Self.smallWidth ? 10 : 12, weight: .medium)).lineLimit(2).truncationMode(.middle)
             HStack(spacing: 6) {
                 Text(Fmt.bytes(video.size))
                 if video.playCount > 0 { Text(L("· \(video.playCount)회 재생")) }
             }
-            .font(.caption2).foregroundStyle(.secondary)
+            .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
         .contentShape(Rectangle())
         .task(id: hover) {
@@ -887,7 +890,7 @@ struct VideoCard: View {
     }
 
     private func pill(_ s: String, color: Color = .black) -> some View {
-        Text(s).font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+        Text(s).font(.system(size: 9, weight: .bold)).foregroundStyle(.white).lineLimit(1)
             .padding(.horizontal, 5).padding(.vertical, 2)
             .background(RoundedRectangle(cornerRadius: 4).fill(color.opacity(0.72)))
     }
