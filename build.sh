@@ -389,18 +389,9 @@ touch "$APP"
 # 서명 인증서: 키체인의 Developer ID / Apple Development 인증서가 있으면 그걸로 서명한다.
 # 임시 서명(ad-hoc)은 빌드마다 서명이 바뀌어 macOS가 폴더·알림 등 권한을 다시 묻는다.
 # SIGN_IDENTITY=- 로 임시 서명을 강제할 수 있다. (CI에는 인증서가 없어 임시 서명)
-SIGN_IDENTITY="${SIGN_IDENTITY:-}"
-if [ -z "$SIGN_IDENTITY" ]; then
-  for CANDIDATE in "Developer ID Application:" "Apple Development:"; do
-    SIGN_IDENTITY="$( (security find-identity -v -p codesigning 2>/dev/null || true) | awk -F'"' -v pat="$CANDIDATE" '$2 ~ pat && !found { print $2; found = 1 }' || true)"
-    if [ -n "$SIGN_IDENTITY" ]; then break; fi
-  done
-fi
-SIGN_IDENTITY="${SIGN_IDENTITY:--}"
-if [ "$SIGN_IDENTITY" = "-" ]; then
-  echo "▸ codesign (ad-hoc)"
-else
-  echo "▸ codesign ($SIGN_IDENTITY — 다시 빌드해도 macOS 권한 유지)"
-fi
+# 인증서가 여러 개면 가장 최근에 발급된 것을 쓴다. 특정 인증서를 쓰려면 SIGN_IDENTITY에 SHA-1을 넣는다.
+source scripts/signing.sh
+SIGN_IDENTITY="${SIGN_IDENTITY:-$(signing_identity)}"
 codesign --force --deep --sign "$SIGN_IDENTITY" "$APP" >/dev/null 2>&1 || echo "  (codesign skipped)"
+echo "▸ 서명: $(signed_summary "$APP")"
 echo "✓ $APP"
