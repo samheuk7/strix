@@ -188,7 +188,12 @@ final class JobQueue: ObservableObject {
     private func markCancelled(_ ids: Set<UUID>) {
         var drafts: [(UUID, String, String)] = []
         for h in stage2Queue where ids.contains(h.jobID) { drafts.append((h.jobID, h.sourcePath, h.sourceLang)) }
-        for job in jobs where ids.contains(job.id) && job.id != postID && isWaitingDraft(job) {
+        // Being translated right now: saved here, because clearing the list or quitting before the translation
+        // has stopped would otherwise lose the recognized text.
+        if let h = activeStage2, ids.contains(h.jobID), SubtitleDraft(path: h.sourcePath, root: AppPaths.pendingSubtitles) != nil {
+            drafts.append((h.jobID, h.sourcePath, h.sourceLang))
+        }
+        for job in jobs where ids.contains(job.id) && isWaitingDraft(job) {
             if case .translate(let path, let lang) = job.kind { drafts.append((job.id, path, lang)) }
         }
         stage2Queue.removeAll { ids.contains($0.jobID) }
@@ -296,7 +301,7 @@ final class JobQueue: ObservableObject {
         }
         if postID == id {
             if postFlag.value { signalProcess(postFlag.pid, pause: false) }
-            postTask?.cancel()   // the translation stage saves the original itself
+            postTask?.cancel()
         }
         markCancelled([id])
         persist()

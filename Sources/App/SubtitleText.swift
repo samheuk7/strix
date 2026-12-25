@@ -58,6 +58,8 @@ enum SubtitleText {
             let c = Array(line)
             var out = ""
             for i in c.indices {
+                // "「はい。」と" → "「はい」と": no space before a closing quote.
+                if c[i] == "。", i + 1 < c.count, closers.contains(c[i + 1]), !["\"", "'"].contains(c[i + 1]) { continue }
                 if middleDots.contains(c[i]) || c[i] == "。" { out.append(" "); continue }
                 if c[i] == ".", isFullStop(c, at: i) { continue }
                 out.append(c[i])

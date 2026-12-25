@@ -399,8 +399,9 @@ extension JobQueue {
             // The main language failed: show the first one that worked.
             announceFinishedSubtitle(videoID: video.id, path: path)
             shown = true
-        } else if ok.count > 1 {
-            NotificationCenter.default.post(name: .strixSubtitleReady, object: video.id)
+        } else if addsOthersOnly || ok.count > 1 {
+            // Other languages next to the one shown: an open player only adds them to its menu.
+            NotificationCenter.default.post(name: .strixSubtitleReady, object: video.id, userInfo: ["listOnly": true])
         }
         let names = ok.map(languageName).joined(separator: ", ")
         let failNote = failures.isEmpty ? "" : L(" · 실패: ") + failures.map { languageName($0.0) }.joined(separator: ", ")

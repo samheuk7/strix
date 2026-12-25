@@ -36,6 +36,8 @@ final class ScreenTextReader {
     /// Sessions to run one after another: one for a direct pair, two when going through English.
     private var sessions: [String: [AnyObject]] = [:]
     private var missingPacks: Set<String> = []
+    /// Language pairs whose translation error was already shown (the picture is read again every 2 seconds).
+    private var reportedErrors: Set<String> = []
 
     init(videoPath: String, settings: AppSettings, onItems: @escaping ([ScreenTextItem], CGSize) -> Void,
          onProblem: @escaping (String) -> Void) {
@@ -180,8 +182,9 @@ final class ScreenTextReader {
                     }
                 } catch {
                     if Task.isCancelled { return [] }
-                    sessions["\(source)>\(target)"] = nil   // a new session next time
-                    onProblem(error.shownDescription)
+                    let key = "\(source)>\(target)"
+                    sessions[key] = nil   // a new session next time
+                    if reportedErrors.insert(key).inserted { onProblem(error.shownDescription) }
                     continue
                 }
                 for (i, raw) in texts where i < items.count {

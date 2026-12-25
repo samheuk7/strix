@@ -632,6 +632,16 @@ final class PlayerModel: ObservableObject {
         if pick != nil, !showSubtitles { showSubtitles = true }
     }
 
+    /// Subtitles in other languages were added: list them without changing what is on screen.
+    func refreshSubtitleList() {
+        subtitleFiles = library.subtitles(for: video.id)
+        autoSelecting = true
+        defer { autoSelecting = false }
+        // The file on screen was written again: read its new text.
+        if let p = primary, let same = subtitleFiles.first(where: { $0.path == p.path }) { primary = same }
+        if let s = secondary, let same = subtitleFiles.first(where: { $0.path == s.path }) { secondary = same }
+    }
+
     /// UserDefaults key of the subtitle the user last picked for a video (also set when a subtitle finishes).
     nonisolated static func pickKey(_ videoID: Int64) -> String { "subPick.\(videoID)" }
 

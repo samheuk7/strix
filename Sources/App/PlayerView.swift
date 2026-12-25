@@ -190,6 +190,10 @@ struct PlayerContainer: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .strixSubtitleReady)) { note in
             if let vid = note.object as? Int64, vid == model.video.id {
+                if note.userInfo?["listOnly"] as? Bool == true {
+                    model.refreshSubtitleList()
+                    return
+                }
                 if let path = note.userInfo?["path"] as? String {
                     model.applyFinishedSubtitle(path: path)
                 } else {
