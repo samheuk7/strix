@@ -163,3 +163,41 @@ enum SubtitleText {
         return pieces
     }
 }
+
+// MARK: - 용어집
+
+extension SubtitleText {
+    /// 번역문에 용어집을 적용합니다. 기기 내 번역기는 용어집을 받지 않으므로, 용어만 따로 번역한 결과(`rendered`)를
+    /// 번역문에서 찾아 지정한 번역으로 바꿉니다. 원문에 그 용어가 있는 줄만 바꿉니다.
+    static func applyGlossary(_ glossary: [(String, String)], to text: String, source: String, rendered: [String: String] = [:]) -> String {
+        var result = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        for (term, wanted) in glossary.sorted(by: { $0.0.count > $1.0.count }) where !term.isEmpty && !wanted.isEmpty {
+            guard range(of: term, in: source) != nil, range(of: wanted, in: result) == nil else { continue }
+            for form in [term, rendered[term] ?? ""] where !form.isEmpty && (form == term || form.count > 1) {
+                var changed = false
+                var from = result.startIndex
+                while let r = range(of: form, in: result, from: from) {
+                    let at = result.distance(from: result.startIndex, to: r.lowerBound)
+                    result.replaceSubrange(r, with: wanted)
+                    from = result.index(result.startIndex, offsetBy: at + wanted.count)
+                    changed = true
+                }
+                if changed { break }
+            }
+        }
+        return result
+    }
+
+    /// 대소문자를 구별하지 않고 찾습니다. 로마자 용어는 다른 낱말의 일부("Ann"과 "Annie")면 건너뜁니다.
+    private static func range(of term: String, in text: String, from: String.Index? = nil) -> Range<String.Index>? {
+        func isLatin(_ c: Character?) -> Bool { c.map { $0.isASCII && $0.isLetter } ?? false }
+        var start = from ?? text.startIndex
+        while let r = text.range(of: term, options: .caseInsensitive, range: start..<text.endIndex) {
+            let before = r.lowerBound > text.startIndex ? text[text.index(before: r.lowerBound)] : nil
+            let after = r.upperBound < text.endIndex ? text[r.upperBound] : nil
+            if !(isLatin(term.first) && isLatin(before)) && !(isLatin(term.last) && isLatin(after)) { return r }
+            start = text.index(after: r.lowerBound)
+        }
+        return nil
+    }
+}

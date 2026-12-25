@@ -451,7 +451,7 @@ struct MultiInspector: View {
                     Text(L("총 \(Fmt.time(vids.reduce(0) { $0 + $1.duration }, forceHours: true)) · \(Fmt.bytes(vids.reduce(0) { $0 + $1.size }))"))
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button(L("휴지통으로 이동"), role: .destructive) { library.moveToTrash(ids) }
+                    Button(L("휴지통으로 이동"), role: .destructive) { app.requestTrash(ids) }
                         .controlSize(.small)
                 }
 

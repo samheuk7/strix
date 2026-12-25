@@ -75,6 +75,14 @@ struct Job: Identifiable, Codable, Hashable {
     var engineBadge: String?
     /// Translate only into the languages this video has no subtitle in yet (existing files stay as they are).
     var onlyMissing: Bool?
+    /// 광고 자르기: 감지한 구간. 사용자가 확인하기 전에는 자르지 않습니다.
+    var cuts: [CutCandidate]?
+    var cutsApproved: Bool?
+
+    /// 광고 구간을 찾아 놓고 사용자의 확인을 기다리는 중
+    var needsCutReview: Bool { kind == .cutAds && state == .done && cutsApproved != true && !(cuts ?? []).isEmpty }
+    /// 앱을 다시 열어도 목록에 남길 작업: 끝나지 않은 것, 실패한 것, 확인을 기다리는 것
+    var survivesRestart: Bool { state.isActive || state == .failed || needsCutReview }
 
     var effectiveCategory: JobEngineCategory {
         if let engineCategory { return engineCategory }

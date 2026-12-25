@@ -3,6 +3,14 @@ import AppKit
 import Combine
 import LocalAuthentication
 
+struct ConfirmRequest {
+    var title: String
+    var message: String
+    var button: String
+    var destructive = true
+    var action: @MainActor () -> Void
+}
+
 struct PlayerRequest: Codable, Hashable {
     var videoID: Int64
     var start: Double?
@@ -29,6 +37,9 @@ final class AppModel: ObservableObject {
     @Published var nowPlaying: PlayerRequest?
     /// Pending "delete existing subtitles" request, confirmed by one shared alert in RootView.
     @Published var pendingSubtitleDelete: (ids: Set<Int64>, scope: LibraryStore.SubtitleDeleteScope)?
+
+    /// 되돌리기 어려운 동작을 실행하기 전에 묻는 창 (RootView의 알림창 하나로 표시)
+    @Published var confirm: ConfirmRequest?
 
     /// 폴더 만들기·이름 바꾸기·이동·휴지통 창 (RootView의 시트 하나로 표시)
     @Published var folderEdit: FolderEditRequest?
@@ -79,17 +90,140 @@ final class AppModel: ObservableObject {
         PerfTest.start(app: self)   // Strix --perf-test 로 실행했을 때만 동작
         library.onNewFoldersScanned = { [weak self] ids in
             guard let self, self.settings.autoTranscribeOnAddFolder else { return }
-            self.jobs.enqueueTranscribe(ids)
+            self.startSubtitles(forNewVideos: ids)
         }
+        if dbOpenError == nil, !PerfTest.requested { maintainLibrary() }
+    }
+
+    /// 앱을 시작할 때: 기록 백업, 보관 기간이 지난 기록 정리, 바뀐 파일 확인. 이후 디스크 연결이나 코덱 설치 때 다시 확인합니다.
+    private func maintainLibrary() {
+        let failedOnce = SharedFlag()
+        db.onWriteError = { message in
+            DispatchQueue.main.async {
+                guard !failedOnce.value else { return }
+                failedOnce.value = true
+                Self.notice(L("라이브러리에 저장하지 못했습니다"), L("디스크 공간이나 권한을 확인하세요. 지금 바꾸는 내용은 저장되지 않을 수 있습니다.") + "\n\n" + message)
+            }
+        }
+        let backups = AppPaths.sub("backups").path
+        DispatchQueue.global(qos: .utility).async {
+            do { try Database.dailyBackUp(AppPaths.database.path, in: backups) } catch { NSLog("Strix: library backup failed: %@", "\(error)") }
+        }
+        library.purgeRemoved()
+        rescan()
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.refreshFolderWatcher()
+                self?.rescan()
+            }
+            .store(in: &watchCancellables)
+        NotificationCenter.default.publisher(for: .strixCodecsInstalled)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.rescan() }
+            .store(in: &watchCancellables)
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.checkForUpdateDaily() }
+            .store(in: &watchCancellables)
+    }
+
+    func rescan() {
+        guard !library.roots.isEmpty else { return }
+        library.scan(concurrency: settings.hardwareProfile.scanConcurrency)
+    }
+
+    // MARK: 새 버전 확인 (GitHub Releases에 최신 버전 번호만 물어봄)
+
+    private func checkForUpdateDaily() {
+        let d = UserDefaults.standard, key = "updateCheckedAt"
+        let now = Date().timeIntervalSince1970
+        guard settings.checkForUpdates, settings.hasCompletedSetup, !locked, now - d.double(forKey: key) > 86_400 else { return }
+        d.set(now, forKey: key)
+        Task { await checkForUpdate(manual: false) }
+    }
+
+    /// 자동 확인은 새 버전이 있을 때만, 버전마다 한 번 알립니다. 메뉴에서 확인하면 결과를 항상 알립니다.
+    func checkForUpdate(manual: Bool) async {
+        let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        var request = URLRequest(url: AppRelease.api, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        guard let (data, _) = try? await URLSession.shared.data(for: request), let release = AppRelease(json: data) else {
+            if manual { Self.notice(L("새 버전을 확인하지 못했습니다")) }
+            return
+        }
+        guard release.isNewer(than: current) else {
+            if manual { Self.notice(L("최신 버전을 쓰고 있습니다"), "Strix \(current)") }
+            return
+        }
+        let d = UserDefaults.standard, key = "updateNotified"
+        guard manual || (d.string(forKey: key) != release.version && confirm == nil && !locked) else { return }
+        d.set(release.version, forKey: key)
+        confirm = ConfirmRequest(title: L("Strix \(release.version) 버전이 나왔습니다"), message: "\(current) → \(release.version)",
+                                 button: L("다운로드 페이지 열기"), destructive: false) { NSWorkspace.shared.open(AppRelease.page) }
+    }
+
+    /// 새로 추가한 폴더의 자막 생성. 영상이 많으면 며칠씩 걸릴 수 있으므로 개수와 길이를 보여 주고 물어봅니다.
+    private func startSubtitles(forNewVideos ids: [Int64]) {
+        guard ids.count > 5 else { return jobs.enqueueTranscribe(ids) }
+        let list = ids.compactMap { library.video($0) }
+        let length = Fmt.time(list.reduce(0) { $0 + $1.duration }, forceHours: true)
+        confirm = ConfirmRequest(title: L("자막 없는 영상 \(ids.count)개의 자막을 만들까요?"),
+                                 message: L("총 \(length) · \(Fmt.bytes(list.reduce(0) { $0 + $1.size }))"),
+                                 button: L("자막 생성"), destructive: false) { [weak self] in self?.jobs.enqueueTranscribe(ids) }
+    }
+
+    // MARK: 라이브러리에서 빼기 (모두 확인을 거침)
+
+    private var keepingNote: String {
+        L("태그·별점·북마크는 \(LibraryIndex.keepRemovedDays)일 동안 보관합니다. 그 안에 파일이나 폴더가 돌아오면 다시 연결됩니다.")
+    }
+
+    func requestTrash(_ ids: Set<Int64>) {
+        let list = ids.compactMap { library.video($0) }
+        guard !list.isEmpty else { NSSound.beep(); return }
+        let names = list.prefix(6).map(\.title).joined(separator: "\n") + (list.count > 6 ? L("\n외 \(list.count - 6)개") : "")
+        confirm = ConfirmRequest(title: L("영상 \(list.count)개를 휴지통으로 옮길까요?"), message: names + "\n\n" + keepingNote,
+                                 button: L("휴지통으로 이동")) { [weak self] in self?.trash(ids) }
+    }
+
+    /// 확인을 받은 뒤 실제로 옮깁니다.
+    func trash(_ ids: Set<Int64>, mergingInto keep: Int64? = nil) {
+        jobs.cancelJobs(ofVideos: ids.subtracting(keep.map { [$0] } ?? []))
+        let failures = library.moveToTrash(ids, mergingInto: keep)
+        guard !failures.isEmpty else { return }
+        Self.notice(L("영상 \(failures.count)개를 옮기지 못했습니다.\n").trimmingCharacters(in: .newlines), failures.prefix(6).joined(separator: "\n"))
+    }
+
+    func requestRemoveRoot(_ root: Root) {
+        confirm = ConfirmRequest(title: L("‘\(root.name)’을(를) 라이브러리에서 제거할까요?"), message: keepingNote,
+                                 button: L("라이브러리에서 제거 (파일은 그대로)")) { [weak self] in
+            guard let self else { return }
+            self.settings.watchedFolderPaths.removeAll { $0 == root.path }
+            self.library.removeRoot(root.id)
+        }
+    }
+
+    func requestForgetMissing() {
+        let count = LibraryIndex.forgettable(db).count, offline = library.count(for: .missing) - count
+        let note = offline > 0 ? L("연결하지 않은 디스크의 영상 \(offline)개는 목록에 남겨 둡니다.") : ""
+        guard count > 0 else { return Self.notice(note) }
+        confirm = ConfirmRequest(title: L("사라진 영상 \(count)개를 목록에서 지울까요?"),
+                                 message: [note, keepingNote].filter { !$0.isEmpty }.joined(separator: "\n\n"),
+                                 button: L("목록에서 모두 지우기")) { [weak self] in self?.library.forgetMissing() }
+    }
+
+    static func notice(_ title: String, _ text: String = "") {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        alert.runModal()
     }
 
     /// Adds translation jobs for subtitles the videos already have, and says so when there is nothing to do.
     func translateExistingSubtitles(_ ids: Set<Int64>) {
         guard jobs.enqueueTranslateExisting(Array(ids)) == 0 else { return }
-        let alert = NSAlert()
-        alert.messageText = L("번역할 자막이 없습니다")
-        alert.informativeText = L("자막 파일이 없거나, 이미 번역되었거나, 번역 작업이 대기 중인 영상입니다.")
-        alert.runModal()
+        Self.notice(L("번역할 자막이 없습니다"), L("자막 파일이 없거나, 이미 번역되었거나, 번역 작업이 대기 중인 영상입니다."))
     }
 
     private func setupFolderWatcher() {
@@ -151,12 +285,14 @@ final class AppModel: ObservableObject {
         guard settings.requireUnlock else { return }
         locked = true
         folderEdit = nil
+        confirm = nil
         NotificationCenter.default.post(name: .strixPauseAll, object: nil)
     }
 }
 
 extension Notification.Name {
     static let strixPauseAll = Notification.Name("strixPauseAll")
+    static let strixCodecsInstalled = Notification.Name("strixCodecsInstalled")
 }
 
 @main
@@ -208,7 +344,7 @@ enum EditRouter {
     static func libraryActive(_ app: AppModel) -> Bool {
         guard let w = NSApp.keyWindow, let lib = app.libraryWindow, w === lib else { return false }
         // While a video plays in the main window, library shortcuts (⌘A, ⌘⌫ …) must not touch hidden selections.
-        return w.attachedSheet == nil && !isTextEditing && app.nowPlaying == nil
+        return w.attachedSheet == nil && !isTextEditing && app.nowPlaying == nil && !app.locked
     }
 
     static func forward(_ sel: Selector) { NSApp.sendAction(sel, to: nil, from: nil) }
@@ -234,6 +370,7 @@ enum EditRouter {
     }
 
     static func copyPaths(_ app: AppModel) {
+        guard !app.locked else { return NSSound.beep() }
         let paths = app.library.selection.compactMap { app.library.video($0)?.path }.sorted()
         guard !paths.isEmpty else { NSSound.beep(); return }
         NSPasteboard.general.clearContents()
@@ -250,8 +387,7 @@ enum EditRouter {
 
     static func trash(_ app: AppModel) {
         guard libraryActive(app) else { return forward(#selector(NSResponder.deleteToBeginningOfLine(_:))) }
-        guard !app.library.selection.isEmpty else { NSSound.beep(); return }
-        app.library.moveToTrash(app.library.selection)
+        app.requestTrash(app.library.selection)
     }
 }
 
@@ -282,29 +418,30 @@ struct StrixCommands: Commands {
             }.keyboardShortcut(",", modifiers: [.command])
         }
         CommandGroup(after: .appInfo) {
+            Button(L("새 버전 확인…")) { if !app.locked { Task { await app.checkForUpdate(manual: true) } } }
             Divider()
             Button(L("개발자 후원하기…")) { app.showSupport = true }
         }
         CommandGroup(after: .newItem) {
-            Button(L("폴더 추가…")) { app.library.promptAddRoot() }.keyboardShortcut("o", modifiers: [.command])
+            Button(L("폴더 추가…")) { if !app.locked { app.library.promptAddRoot() } }.keyboardShortcut("o", modifiers: [.command])
             Button(L("라이브러리 다시 스캔")) { app.library.scan(concurrency: app.settings.hardwareProfile.scanConcurrency) }.keyboardShortcut("r", modifiers: [.command])
         }
         CommandMenu(L("자막")) {
             Button(L("선택한 영상 자막 생성")) {
-                app.jobs.enqueueTranscribe(Array(app.library.selection), translateAfter: false)
+                if !app.locked { app.jobs.enqueueTranscribe(Array(app.library.selection), translateAfter: false) }
             }.keyboardShortcut("t", modifiers: [.command, .shift])
             if app.settings.enableTranslation {
                 Button(L("선택한 영상 자막 생성 + 번역")) {
-                    app.jobs.enqueueTranscribe(Array(app.library.selection), translateAfter: true)
+                    if !app.locked { app.jobs.enqueueTranscribe(Array(app.library.selection), translateAfter: true) }
                 }.keyboardShortcut("t", modifiers: [.command, .option])
             }
             if app.settings.enableTranslation {
-                Button(L("선택한 영상의 자막만 번역")) { app.translateExistingSubtitles(app.library.selection) }
+                Button(L("선택한 영상의 자막만 번역")) { if !app.locked { app.translateExistingSubtitles(app.library.selection) } }
                     .disabled(app.library.selection.isEmpty)
             }
             if app.settings.enableAdCut {
                 Button(L("선택한 영상 광고 장면 자르기")) {
-                    app.jobs.enqueueCutAds(Array(app.library.selection))
+                    if !app.locked { app.jobs.enqueueCutAds(Array(app.library.selection)) }
                 }.keyboardShortcut("x", modifiers: [.command, .option, .shift])
             }
             Divider()
@@ -380,6 +517,18 @@ struct RootView: View {
             Button(L("취소"), role: .cancel) { app.pendingSubtitleDelete = nil }
         } message: {
             Text(subtitleDeleteMessage)
+        }
+        .alert(app.confirm?.title ?? "", isPresented: Binding(
+            get: { app.confirm != nil && !app.locked },
+            set: { if !$0 { app.confirm = nil } }
+        ), presenting: app.confirm) { request in
+            Button(request.button, role: request.destructive ? .destructive : nil) {
+                app.confirm = nil
+                request.action()
+            }
+            Button(L("취소"), role: .cancel) { app.confirm = nil }
+        } message: { request in
+            Text(request.message)
         }
     }
 }

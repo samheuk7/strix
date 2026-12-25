@@ -22,12 +22,6 @@ struct AdSegment: Codable, Hashable, Sendable {
     var duration: Double { max(0, end - start) }
 }
 
-struct TimeRange: Hashable, Sendable {
-    var start: Double
-    var end: Double
-    var duration: Double { max(0, end - start) }
-}
-
 struct AdCutOptions: Sendable {
     /// 외부 AI API(OpenAI 호환)로 광고 구간을 한 번 더 판별
     var useAI: Bool = false
@@ -475,43 +469,10 @@ enum AdCutter {
         return keep
     }
 
-    static func remapCues(_ cues: [Cue], removing ads: [AdSegment]) -> [Cue] {
-        let merged = AdDetector.mergeSegments(ads)
-        guard !merged.isEmpty else { return cues }
-
-        func mapTime(_ t: Double) -> Double {
-            var shift = 0.0
-            for ad in merged {
-                if t >= ad.end {
-                    shift += ad.duration
-                } else if t > ad.start {
-                    shift += (t - ad.start)
-                    break
-                } else {
-                    break
-                }
-            }
-            return max(0, t - shift)
-        }
-
-        var out: [Cue] = []
-        for c in cues.sorted(by: { $0.start < $1.start }) {
-            let mid = (c.start + c.end) * 0.5
-            if merged.contains(where: { mid >= $0.start && mid <= $0.end }) { continue }
-            let ns = mapTime(c.start)
-            let ne = mapTime(c.end)
-            guard ne - ns >= 0.15 else { continue }
-            var copy = c
-            copy.start = ns
-            copy.end = ne
-            out.append(copy)
-        }
-        return TranscriptPostProcessor.finalizeCues(out)
-    }
-
     /// Cuts video non-destructively:
     /// 1) Primary: macOS built-in AVFoundation (AVMutableComposition + AVAssetExportPresetPassthrough) for MP4/M4V/MOV.
     /// 2) Fallback: ffmpeg stream-copy concat (or VideoToolbox H.264 re-encode) for MKV/AVI/WMV or unsupported codecs.
+    /// 결과 영상에 실제로 들어간 원본 구간을 돌려줍니다. 자막 시간은 이 구간으로 계산해야 어긋나지 않습니다.
     static func cutVideo(
         videoPath: String,
         duration: Double,
@@ -520,7 +481,7 @@ enum AdCutter {
         lowPriority: Bool,
         onPID: (@Sendable (Int32) -> Void)?,
         onProgress: @escaping @Sendable (Double, String) -> Void
-    ) async throws {
+    ) async throws -> [TimeRange] {
         let keeps = keepIntervals(duration: duration, removing: ads)
         guard !keeps.isEmpty else { throw ProcessError.failed(L("남길 영상 구간이 없습니다")) }
 
@@ -529,12 +490,12 @@ enum AdCutter {
             onProgress(0.60, L("macOS 기본 엔진(AVFoundation)으로 무손실 자르는 중"))
             if await cutWithAVFoundation(videoPath: videoPath, keeps: keeps, outputURL: outputURL, onProgress: onProgress) {
                 onProgress(1.0, L("완료"))
-                return
+                return keeps
             }
             try Task.checkCancellation()
         }
 
-        try await cutWithFFmpeg(
+        return try await cutWithFFmpeg(
             videoPath: videoPath,
             keeps: keeps,
             outputURL: outputURL,
@@ -561,8 +522,13 @@ enum AdCutter {
         if let transform = try? await srcVideo.load(.preferredTransform) {
             dstVideo.preferredTransform = transform
         }
-        let srcAudio = (try? await asset.loadTracks(withMediaType: .audio))?.first
-        let dstAudio = srcAudio != nil ? comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) : nil
+        // 음성 트랙(여러 언어, 해설 등)을 모두 남김
+        var audio: [(src: AVAssetTrack, dst: AVMutableCompositionTrack)] = []
+        for track in (try? await asset.loadTracks(withMediaType: .audio)) ?? [] {
+            guard let dst = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { return false }
+            dst.languageCode = try? await track.load(.languageCode)
+            audio.append((track, dst))
+        }
 
         var insertCursor = CMTime.zero
         for seg in keeps {
@@ -571,9 +537,7 @@ enum AdCutter {
             let range = CMTimeRange(start: start, duration: dur)
             do {
                 try dstVideo.insertTimeRange(range, of: srcVideo, at: insertCursor)
-                if let srcAudio, let dstAudio {
-                    try dstAudio.insertTimeRange(range, of: srcAudio, at: insertCursor)
-                }
+                for a in audio { try a.dst.insertTimeRange(range, of: a.src, at: insertCursor) }
                 insertCursor = CMTimeAdd(insertCursor, dur)
             } catch {
                 return false
@@ -629,7 +593,7 @@ enum AdCutter {
         lowPriority: Bool,
         onPID: (@Sendable (Int32) -> Void)?,
         onProgress: @escaping @Sendable (Double, String) -> Void
-    ) async throws {
+    ) async throws -> [TimeRange] {
         guard let ff = Tools.ffmpeg else { throw ProcessError.notFound("ffmpeg") }
         let work = AppPaths.work.appendingPathComponent("adcut-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
@@ -676,26 +640,35 @@ enum AdCutter {
             if r.status != 0 { copyOK = false }
         }
 
+        var actual = keeps
+        if copyOK {
+            // 재인코딩 없이 자르면 조각이 키프레임에서 시작해 조금씩 길어지므로 실제 길이를 잼
+            var lengths: [Double] = []
+            for part in parts { lengths.append(await MediaProbe.probe(part.path)?.duration ?? 0) }
+            actual = CutTimeline.actualRanges(keeps, lengths: lengths)
+        }
+
         if !copyOK {
             onProgress(0.68, L("호환 모드로 광고 구간 정밀 자르는 중"))
             var fcParts: [String] = []
             var concatInputs = ""
+            // 소리가 없는 영상도 있고 음성이 여러 개인 영상도 있음
+            let tracks = await MediaProbe.probe(videoPath)?.audioTracks ?? 1
             for (i, seg) in keeps.enumerated() {
                 fcParts.append(String(format: "[0:v]trim=start=%.3f:end=%.3f,setpts=PTS-STARTPTS[v%d]", seg.start, seg.end, i))
-                fcParts.append(String(format: "[0:a]atrim=start=%.3f:end=%.3f,asetpts=PTS-STARTPTS[a%d]", seg.start, seg.end, i))
-                concatInputs += "[v\(i)][a\(i)]"
+                concatInputs += "[v\(i)]"
+                for t in 0..<tracks {
+                    fcParts.append(String(format: "[0:a:%d]atrim=start=%.3f:end=%.3f,asetpts=PTS-STARTPTS[a%d_%d]", t, seg.start, seg.end, i, t))
+                    concatInputs += "[a\(i)_\(t)]"
+                }
             }
-            let fc = fcParts.joined(separator: ";") + ";\(concatInputs)concat=n=\(keeps.count):v=1:a=1[outv][outa]"
-            let args = [
-                "-hide_banner", "-nostdin", "-y",
-                "-i", videoPath,
-                "-filter_complex", fc,
-                "-map", "[outv]", "-map", "[outa]",
-                "-c:v", "h264_videotoolbox", "-b:v", "6000k",
-                "-c:a", "aac", "-b:a", "192k",
-                "-movflags", "+faststart",
-                tmpOut.path,
-            ]
+            let audioOuts = (0..<tracks).map { "[outa\($0)]" }
+            let fc = fcParts.joined(separator: ";") + ";\(concatInputs)concat=n=\(keeps.count):v=1:a=\(tracks)[outv]" + audioOuts.joined()
+            var args = ["-hide_banner", "-nostdin", "-y", "-i", videoPath, "-filter_complex", fc, "-map", "[outv]"]
+            for out in audioOuts { args += ["-map", out] }
+            args += ["-c:v", "h264_videotoolbox", "-b:v", "6000k"]
+            if tracks > 0 { args += ["-c:a", "aac", "-b:a", "192k"] }
+            args += ["-movflags", "+faststart", tmpOut.path]
             let r = try await runProcess(ff, args, lowPriority: lowPriority, onStart: onPID)
             guard r.status == 0 else {
                 throw ProcessError.failed(L("광고 자르기 실패: ") + String(r.stderr.suffix(300)))
@@ -705,5 +678,6 @@ enum AdCutter {
         try? FileManager.default.removeItem(at: outputURL)
         try FileManager.default.moveItem(at: tmpOut, to: outputURL)
         onProgress(1.0, L("완료"))
+        return actual
     }
 }

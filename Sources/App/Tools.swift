@@ -497,3 +497,22 @@ final class ImageCache: @unchecked Sendable {
         for k in keys { cache.removeObject(forKey: k) }
     }
 }
+
+// MARK: - 영상에 딸린 파일
+
+/// 영상 번호로 이름을 붙여 저장한 파일과 설정. 번호는 다시 쓰일 수 있으므로 기록을 지울 때 함께 지웁니다.
+enum VideoFiles {
+    static func removeThumbnails(_ id: Int64) {
+        for url in [AppPaths.thumb(id), AppPaths.preview(id)] {
+            try? FileManager.default.removeItem(at: url)
+            ImageCache.shared.invalidate(url)
+        }
+    }
+
+    static func remove(_ id: Int64) {
+        removeThumbnails(id)
+        try? FileManager.default.removeItem(at: AppPaths.sub("compat").appendingPathComponent("\(id).mp4"))
+        LiveCueCache.remove(videoID: id)
+        for key in ["subPick", "subPick2", "strix.liveLanguage", "subDelay"] { UserDefaults.standard.removeObject(forKey: "\(key).\(id)") }
+    }
+}

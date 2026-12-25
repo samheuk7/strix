@@ -74,13 +74,13 @@ final class LibraryStore: ObservableObject {
     // MARK: Loading
 
     func reload() {
-        var vids = db.query("SELECT * FROM videos").map(Video.init(row:))
+        var vids = db.query("SELECT * FROM videos WHERE trashed_at IS NULL").map(Video.init(row:))
         var tagMap: [Int64: Set<Int64>] = [:]
         for r in db.query("SELECT video_id, tag_id FROM video_tags") {
             tagMap[r.int("video_id"), default: []].insert(r.int("tag_id"))
         }
         var subCounts: [Int64: Int] = [:]
-        for r in db.query("SELECT video_id, COUNT(*) AS c FROM subtitles GROUP BY video_id") {
+        for r in db.query("SELECT video_id, COUNT(*) AS c FROM subtitles WHERE kind<>? GROUP BY video_id", [LibraryIndex.hiddenKind]) {
             subCounts[r.int("video_id")] = Int(r.int("c"))
         }
         for i in vids.indices {
@@ -91,7 +91,7 @@ final class LibraryStore: ObservableObject {
         index = Dictionary(uniqueKeysWithValues: vids.enumerated().map { ($1.id, $0) })
 
         var tagCounts: [Int64: Int] = [:]
-        for set in tagMap.values { for t in set { tagCounts[t, default: 0] += 1 } }
+        for v in vids { for t in v.tagIDs { tagCounts[t, default: 0] += 1 } }
         tags = db.query("SELECT * FROM tags ORDER BY category, name COLLATE NOCASE").map {
             Tag(id: $0.int("id"), name: $0.string("name"), color: $0.string("color"), category: $0.string("category"),
                 count: tagCounts[$0.int("id")] ?? 0)
@@ -109,7 +109,7 @@ final class LibraryStore: ObservableObject {
         guard let i = index[id], let r = db.query("SELECT * FROM videos WHERE id=?", [id]).first else { return }
         var v = Video(row: r)
         v.tagIDs = Set(db.query("SELECT tag_id FROM video_tags WHERE video_id=?", [id]).map { $0.int("tag_id") })
-        v.subtitleCount = Int(db.scalarInt("SELECT COUNT(*) FROM subtitles WHERE video_id=?", [id]))
+        v.subtitleCount = Int(db.scalarInt("SELECT COUNT(*) FROM subtitles WHERE video_id=? AND kind<>?", [id, LibraryIndex.hiddenKind]))
         videos[i] = v
         rebuildCounts()
         revision += 1
@@ -299,9 +299,9 @@ final class LibraryStore: ObservableObject {
         if !ids.isEmpty { onNewFoldersScanned?(ids) }
     }
 
+    /// 기록은 `LibraryIndex.keepRemovedDays`일 동안 남겨 두므로, 그 안에 폴더를 다시 추가하면 태그·별점이 돌아옵니다.
     func removeRoot(_ id: Int64) {
-        db.run("DELETE FROM cues_fts WHERE video_id IN (SELECT id FROM videos WHERE root_id=?)", [id])
-        db.run("DELETE FROM videos WHERE root_id=?", [id])
+        LibraryIndex.remove(db.query("SELECT id FROM videos WHERE root_id=? AND trashed_at IS NULL", [id]).map { $0.int("id") }, from: db)
         db.run("DELETE FROM roots WHERE id=?", [id])
         if case .root(id) = sidebar { sidebar = .all }
         reload()
@@ -328,19 +328,25 @@ final class LibraryStore: ObservableObject {
         final class ReloadThrottle: @unchecked Sendable {
             let lock = NSLock()
             var lastReload: CFAbsoluteTime = 0
+            var interval = 1.2
         }
         let throttle = ReloadThrottle()
         scanTask = Task { [weak self] in
             await Scanner(db: db, concurrency: concurrency).run(roots: roots) { status, progress in
                 let now = CFAbsoluteTimeGetCurrent()
                 throttle.lock.lock()
-                let shouldReload = (progress >= 1.0) || (now - throttle.lastReload >= 1.2)
+                let shouldReload = (progress >= 1.0) || (now - throttle.lastReload >= throttle.interval)
                 if shouldReload { throttle.lastReload = now }
                 throttle.lock.unlock()
                 Task { @MainActor in
                     self?.scanStatus = status
                     self?.scanProgress = progress
-                    if shouldReload { self?.reload() }
+                    guard shouldReload, let self else { return }
+                    let begin = CFAbsoluteTimeGetCurrent()
+                    self.reload()
+                    // 라이브러리가 크면 다시 읽는 데 오래 걸리므로, 걸린 시간에 맞춰 덜 자주 읽음
+                    let cost = CFAbsoluteTimeGetCurrent() - begin
+                    throttle.lock.withLock { throttle.interval = min(15, max(1.2, cost * 10)) }
                 }
             }
             await MainActor.run {
@@ -371,29 +377,29 @@ final class LibraryStore: ObservableObject {
         let rv = try? resolved.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
         let size = Int64(rv?.fileSize ?? 0)
         let mtime = rv?.contentModificationDate?.timeIntervalSince1970 ?? 0
-        let title = resolved.deletingPathExtension().lastPathComponent
         let db = self.db
 
         let result: (Int64, Bool)? = await Task.detached(priority: .userInitiated) {
-            let existedBefore = db.query("SELECT id FROM videos WHERE path=?", [path]).first != nil
-            let qh = QuickHash.compute(path, size: size) ?? ""
-            db.run("""
-                INSERT INTO videos(root_id, path, title, size, mtime, added, qhash) VALUES(?,?,?,?,?,?,?)
-                ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime=excluded.mtime, qhash=excluded.qhash, missing=0
-                """, [matchedRootID, path, title, size, mtime, Date().timeIntervalSince1970, qh])
-            guard let id = db.query("SELECT id FROM videos WHERE path=?", [path]).first?.int("id") else { return nil }
+            let entry = LibraryIndex.register(path, file: .init(size: size, mtime: mtime), hash: QuickHash.compute(path, size: size) ?? "",
+                                              root: matchedRootID, in: db)
+            let id = entry.id
+            guard id > 0 else { return nil }
+            if entry.isNew { VideoFiles.remove(id) } else if entry.changed { VideoFiles.removeThumbnails(id) }
             let info = await MediaProbe.probe(path) ?? MediaInfo()
             db.run("""
                 UPDATE videos SET duration=?, width=?, height=?, vcodec=?, acodec=?, bitrate=?, audio_tracks=?, sub_tracks=?, probed=1
                 WHERE id=?
                 """, [info.duration, info.width, info.height, info.vcodec, info.acodec, info.bitrate, info.audioTracks, info.subTracks, id])
-            _ = await Thumbnailer.makeCover(for: path, duration: info.duration, to: AppPaths.thumb(id))
+            if !FileManager.default.fileExists(atPath: AppPaths.thumb(id).path) {
+                _ = await Thumbnailer.makeCover(for: path, duration: info.duration, to: AppPaths.thumb(id))
+            }
+            if entry.restored { LibraryIndex.reindexSubtitles(of: id, in: db) }
             for sub in SubtitleIO.sidecars(for: path) {
-                LibraryStore.registerSubtitle(db: db, videoID: id, url: sub,
+                LibraryIndex.registerSubtitle(db, videoID: id, url: sub,
                                               lang: SubtitleIO.guessLanguage(fromFileName: sub.lastPathComponent),
                                               kind: "sidecar", model: "", cues: nil)
             }
-            return (id, !existedBefore)
+            return (id, entry.isNew)
         }.value
 
         reload()
@@ -414,9 +420,15 @@ final class LibraryStore: ObservableObject {
         for id in ids {
             for sub in subtitles(for: id) {
                 let src = URL(fileURLWithPath: sub.path)
-                let dst = destDir.appendingPathComponent(src.lastPathComponent)
-                // Read first, then replace: exporting into the video's own folder must not delete the subtitle.
                 guard let data = try? Data(contentsOf: src) else { continue }
+                // 폴더가 다른 두 영상의 자막 이름이 같을 수 있으므로, 내용이 다른 파일은 덮어쓰지 않고 번호를 붙임
+                let name = src.deletingPathExtension().lastPathComponent
+                var dst = destDir.appendingPathComponent(src.lastPathComponent)
+                var number = 2
+                while FileManager.default.fileExists(atPath: dst.path), (try? Data(contentsOf: dst)) != data {
+                    dst = destDir.appendingPathComponent("\(name) (\(number)).\(src.pathExtension)")
+                    number += 1
+                }
                 if (try? data.write(to: dst, options: .atomic)) != nil { exported += 1 }
             }
         }
@@ -478,20 +490,11 @@ final class LibraryStore: ObservableObject {
             }
         }
         for folder in folders { addRoot(folder) }
-        for vURL in videoFiles {
-            let parent = vURL.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
-            if let existingRoot = roots.first(where: { vURL.resolvingSymlinksInPath().path.hasPrefix($0.path + "/") }) {
-                await registerSingleFile(vURL, rootID: existingRoot.id)
-            } else {
-                db.run("INSERT OR IGNORE INTO roots(path, name, added) VALUES(?,?,?)", [parent.path, parent.lastPathComponent, Date().timeIntervalSince1970])
-                reload()
-                let rid = roots.first(where: { $0.path == parent.path })?.id
-                await registerSingleFile(vURL, rootID: rid)
-            }
-        }
+        // 끌어다 놓은 영상만 추가합니다. 라이브러리 폴더 밖의 파일이면 그 폴더 전체를 추가하지 않고 영상 하나만 등록합니다.
+        for vURL in videoFiles { await registerSingleFile(vURL) }
         if !subFiles.isEmpty, selection.count == 1, let vid = selection.first {
             for sURL in subFiles {
-                registerSubtitle(videoID: vid, url: sURL, lang: SubtitleIO.guessLanguage(fromFileName: sURL.lastPathComponent), kind: "sidecar")
+                registerSubtitle(videoID: vid, url: sURL, lang: SubtitleIO.guessLanguage(fromFileName: sURL.lastPathComponent), kind: "sidecar", pickedByUser: true)
             }
             NotificationCenter.default.post(name: .strixSubtitleReady, object: vid)
         }
@@ -572,36 +575,43 @@ final class LibraryStore: ObservableObject {
         if ids.count == 1, let id = ids.first { refresh(id) } else { reload() }
     }
 
-    func moveToTrash(_ ids: Set<Int64>) {
-        guard !ids.isEmpty else { return }
+    /// 영상 파일을 휴지통으로 옮기고, 옮기지 못한 영상의 설명을 돌려줍니다 (모두 옮겼으면 빈 배열).
+    /// 태그·별점·북마크는 `LibraryIndex.keepRemovedDays`일 동안 남겨 두어, 파일을 되돌리고 스캔하면 다시 연결됩니다.
+    /// - mergingInto: 중복 정리에서 남기는 영상. 지우는 영상에 남긴 기록을 이 영상으로 합칩니다.
+    @discardableResult
+    func moveToTrash(_ ids: Set<Int64>, mergingInto keep: Int64? = nil) -> [String] {
         var trashed: [Int64] = []
-        for id in ids {
+        var failures: [String] = []
+        for id in ids where id != keep {
             guard let v = video(id) else { continue }
             if FileManager.default.fileExists(atPath: v.path) {
-                do { try FileManager.default.trashItem(at: v.url, resultingItemURL: nil) } catch { continue }
-            }
-            trashed.append(id)
-            try? FileManager.default.removeItem(at: AppPaths.thumb(id))
-            try? FileManager.default.removeItem(at: AppPaths.preview(id))
-            ImageCache.shared.invalidate(AppPaths.thumb(id))
-            ImageCache.shared.invalidate(AppPaths.preview(id))
-        }
-        if !trashed.isEmpty {
-            db.transaction {
-                for id in trashed {
-                    db.run("DELETE FROM cues_fts WHERE video_id=?", [id])
-                    db.run("DELETE FROM videos WHERE id=?", [id])
+                do { try FileManager.default.trashItem(at: v.url, resultingItemURL: nil) } catch {
+                    failures.append("\(v.title): \(error.shownDescription)")
+                    continue
                 }
             }
+            trashed.append(id)
         }
-        selection.subtract(ids)
+        if let keep {
+            db.transaction { for id in trashed { LibraryIndex.mergeUserData(from: id, to: keep, in: db) } }
+        }
+        LibraryIndex.remove(trashed, from: db)
+        selection.subtract(trashed)
+        reload()
+        return failures
+    }
+
+    /// '사라진 파일'을 목록에서 뺍니다. 연결하지 않은 디스크의 영상은 그대로 둡니다.
+    func forgetMissing() {
+        LibraryIndex.remove(LibraryIndex.forgettable(db), from: db)
         reload()
     }
 
-    func forgetMissing() {
-        db.run("DELETE FROM cues_fts WHERE video_id IN (SELECT id FROM videos WHERE missing=1)")
-        db.run("DELETE FROM videos WHERE missing=1")
-        reload()
+    /// 보관 기간이 지난 기록과 딸린 썸네일을 지웁니다 (앱을 시작할 때 한 번).
+    func purgeRemoved() {
+        let gone = LibraryIndex.purgeRemoved(db)
+        gone.videos.forEach(VideoFiles.remove)
+        for id in gone.bookmarks { try? FileManager.default.removeItem(at: AppPaths.bookmarkThumb(id)) }
     }
 
     func revealInFinder(_ ids: Set<Int64>) {
@@ -660,7 +670,7 @@ final class LibraryStore: ObservableObject {
     // MARK: Subtitles
 
     func subtitles(for id: Int64) -> [SubtitleFile] {
-        db.query("SELECT * FROM subtitles WHERE video_id=? ORDER BY created", [id]).compactMap {
+        db.query("SELECT * FROM subtitles WHERE video_id=? AND kind<>? ORDER BY created", [id, LibraryIndex.hiddenKind]).compactMap {
             let s = SubtitleFile(id: $0.int("id"), videoID: $0.int("video_id"), lang: $0.string("lang"), kind: $0.string("kind"),
                                  path: $0.string("path"), created: $0.double("created"), model: $0.string("model"))
             return FileManager.default.fileExists(atPath: s.path) ? s : nil
@@ -668,48 +678,70 @@ final class LibraryStore: ObservableObject {
     }
 
     @discardableResult
-    func registerSubtitle(videoID: Int64, url: URL, lang: String, kind: String, model: String = "", cues: [Cue]? = nil) -> SubtitleFile? {
-        Self.registerSubtitle(db: db, videoID: videoID, url: url, lang: lang, kind: kind, model: model, cues: cues)
+    func registerSubtitle(videoID: Int64, url: URL, lang: String, kind: String, model: String = "", cues: [Cue]? = nil,
+                          pickedByUser: Bool = false) -> SubtitleFile? {
+        LibraryIndex.registerSubtitle(db, videoID: videoID, url: url, lang: lang, kind: kind, model: model, cues: cues, replacing: pickedByUser)
         refresh(videoID)
         return subtitles(for: videoID).first { $0.path == url.path }
     }
 
-    /// Thread-safe variant used by the scanner and jobs.
-    nonisolated static func registerSubtitle(db: Database, videoID: Int64, url: URL, lang: String, kind: String, model: String, cues: [Cue]?) {
-        db.run("""
-            INSERT INTO subtitles(video_id, lang, kind, path, created, model) VALUES(?,?,?,?,?,?)
-            ON CONFLICT(video_id, path) DO UPDATE SET lang=excluded.lang, kind=excluded.kind, model=excluded.model, created=excluded.created
-            """, [videoID, lang, kind, url.path, Date().timeIntervalSince1970, model])
-        guard let sid = db.query("SELECT id FROM subtitles WHERE video_id=? AND path=?", [videoID, url.path]).first?.int("id") else { return }
-        let list = cues ?? ((try? SubtitleIO.load(url)) ?? [])
-        indexCues(db: db, subID: sid, videoID: videoID, cues: list)
-    }
-
-    nonisolated static func indexCues(db: Database, subID: Int64, videoID: Int64, cues: [Cue]) {
-        db.transaction {
-            db.run("DELETE FROM cues_fts WHERE sub_id=?", [subID])
-            for c in cues {
-                let text = c.translation.map { c.text + " " + $0 } ?? c.text
-                db.run("INSERT INTO cues_fts(text, video_id, sub_id, start) VALUES(?,?,?,?)", [text, videoID, subID, c.start])
-            }
-        }
-    }
-
     func reindex(_ sub: SubtitleFile, cues: [Cue]) {
-        Self.indexCues(db: db, subID: sub.id, videoID: sub.videoID, cues: cues)
+        LibraryIndex.indexCues(db, subID: sub.id, videoID: sub.videoID, cues: cues)
     }
 
     func removeSubtitle(_ sub: SubtitleFile, deleteFile: Bool) {
         db.run("DELETE FROM cues_fts WHERE sub_id=?", [sub.id])
-        db.run("DELETE FROM subtitles WHERE id=?", [sub.id])
-        if deleteFile { try? FileManager.default.trashItem(at: URL(fileURLWithPath: sub.path), resultingItemURL: nil) }
+        if deleteFile {
+            db.run("DELETE FROM subtitles WHERE id=?", [sub.id])
+            try? FileManager.default.removeItem(at: originalBackup(sub))
+            try? FileManager.default.trashItem(at: URL(fileURLWithPath: sub.path), resultingItemURL: nil)
+        } else {
+            // 파일이 영상 옆에 남아 있으므로, 다음 스캔이나 재생 때 다시 등록되지 않게 표시만 바꿈
+            db.run("UPDATE subtitles SET kind=? WHERE id=?", [LibraryIndex.hiddenKind, sub.id])
+        }
         refresh(sub.videoID)
+    }
+
+    // MARK: 직접 고친 자막
+
+    private func originalBackup(_ sub: SubtitleFile) -> URL {
+        AppPaths.sub("subtitle-originals").appendingPathComponent("\(sub.id).\((sub.path as NSString).pathExtension)")
+    }
+
+    private func isEdited(_ sub: SubtitleFile) -> Bool { db.scalarInt("SELECT edited FROM subtitles WHERE id=?", [sub.id]) != 0 }
+
+    /// 처음 고칠 때 원본을 따로 보관하고 표시해 둡니다. 표시된 파일은 자막을 다시 만들어도 덮어쓰지 않습니다.
+    func beginEditing(_ sub: SubtitleFile) {
+        guard !isEdited(sub) else { return }
+        let backup = originalBackup(sub)
+        try? FileManager.default.removeItem(at: backup)
+        try? FileManager.default.copyItem(at: URL(fileURLWithPath: sub.path), to: backup)
+        db.run("UPDATE subtitles SET edited=1 WHERE id=?", [sub.id])
+    }
+
+    func hasOriginal(_ sub: SubtitleFile) -> Bool {
+        isEdited(sub) && FileManager.default.fileExists(atPath: originalBackup(sub).path)
+    }
+
+    /// 고치기 전 내용으로 되돌립니다.
+    func restoreOriginal(_ sub: SubtitleFile) throws {
+        let backup = originalBackup(sub)
+        try Data(contentsOf: backup).write(to: URL(fileURLWithPath: sub.path), options: .atomic)
+        db.run("UPDATE subtitles SET edited=0 WHERE id=?", [sub.id])
+        try? FileManager.default.removeItem(at: backup)
+        reindex(sub, cues: (try? SubtitleIO.load(URL(fileURLWithPath: sub.path))) ?? [])
+    }
+
+    /// Strix가 만들었고 사용자가 고치지 않아, 다시 만들 때 덮어써도 되는 자막 파일.
+    func replaceableSubtitles(of videoID: Int64) -> Set<String> {
+        Set(db.query("SELECT path FROM subtitles WHERE video_id=? AND edited=0 AND kind NOT IN ('sidecar', ?)", [videoID, LibraryIndex.hiddenKind])
+            .map { $0.string("path") })
     }
 
     /// Snapshot of every video's subtitles for duplicate analysis (file reading happens off the main thread).
     func subtitleSnapshot() -> [SubtitleDedup.VideoSubs] {
         var byVideo: [Int64: [SubtitleFile]] = [:]
-        for r in db.query("SELECT * FROM subtitles ORDER BY created") {
+        for r in db.query("SELECT * FROM subtitles WHERE kind<>? ORDER BY created", [LibraryIndex.hiddenKind]) {
             let s = SubtitleFile(id: r.int("id"), videoID: r.int("video_id"), lang: r.string("lang"), kind: r.string("kind"),
                                  path: r.string("path"), created: r.double("created"), model: r.string("model"))
             byVideo[s.videoID, default: []].append(s)
@@ -774,7 +806,7 @@ final class LibraryStore: ObservableObject {
         panel.allowsOtherFileTypes = true
         panel.message = L("SRT / SMI / VTT / ASS 자막 파일을 선택하세요")
         guard panel.runModal() == .OK, let url = panel.url, subtitleExtensions.contains(url.pathExtension.lowercased()) else { return }
-        registerSubtitle(videoID: videoID, url: url, lang: SubtitleIO.guessLanguage(fromFileName: url.lastPathComponent), kind: "sidecar")
+        registerSubtitle(videoID: videoID, url: url, lang: SubtitleIO.guessLanguage(fromFileName: url.lastPathComponent), kind: "sidecar", pickedByUser: true)
     }
 
     func searchTranscripts(_ query: String, limit: Int = 400) -> [TranscriptHit] {
@@ -790,74 +822,68 @@ struct Scanner {
     let db: Database
     var concurrency: Int = 4
 
-    /// 폴더 아래의 영상 파일: 경로 → (크기, 수정 시각). 동기 함수로 둠 — 파일 목록 반복(makeIterator)은
+    /// 폴더 아래의 영상 파일과, 폴더별 영상·자막 파일 이름. 동기 함수로 둠 — 파일 목록 반복(makeIterator)은
     /// 비동기 함수 안에서 쓸 수 없게 바뀌는 중이라(Swift 6), 반복은 여기서 한 번에 끝냄.
-    private static func videoFiles(in path: String, fm: FileManager) -> [String: (Int64, Double)] {
-        var found: [String: (Int64, Double)] = [:]
+    private static func contents(of path: String, fm: FileManager) -> (videos: [String: LibraryIndex.FoundFile], names: [String: [String]]) {
+        var found: [String: LibraryIndex.FoundFile] = [:]
+        var names: [String: [String]] = [:]
         let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]
         guard let en = fm.enumerator(at: URL(fileURLWithPath: path), includingPropertiesForKeys: keys,
-                                     options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return found }
+                                     options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return (found, names) }
         for case let url as URL in en {
-            guard videoExtensions.contains(url.pathExtension.lowercased()),
+            if Task.isCancelled { break }
+            let ext = url.pathExtension.lowercased(), isVideo = videoExtensions.contains(ext)
+            guard isVideo || subtitleExtensions.contains(ext),
                   let rv = try? url.resourceValues(forKeys: Set(keys)), rv.isRegularFile == true else { continue }
-            found[url.path] = (Int64(rv.fileSize ?? 0), rv.contentModificationDate?.timeIntervalSince1970 ?? 0)
+            let file = url.path
+            names[(file as NSString).deletingLastPathComponent, default: []].append((file as NSString).lastPathComponent)
+            if isVideo {
+                found[file] = .init(size: Int64(rv.fileSize ?? 0), mtime: rv.contentModificationDate?.timeIntervalSince1970 ?? 0)
+            }
         }
-        return found
+        return (found, names)
     }
 
     func run(roots: [Root], report: @escaping @Sendable (String, Double) -> Void) async {
         let fm = FileManager.default
+        // 1) 모든 폴더의 목록을 먼저 읽음. 폴더 사이에서 옮긴 파일을 알아보려면 전체를 알아야 함
+        var files: [Int64: [String: LibraryIndex.FoundFile]] = [:]
+        var names: [String: [String]] = [:]
+        var skipped: Set<Int64> = []
         for root in roots {
             if Task.isCancelled { return }
             report(L("\(root.name) 검색 중…"), 0)
-            let found = Self.videoFiles(in: root.path, fm: fm)
-            let existing = db.query("SELECT id, path, size, mtime, qhash, missing FROM videos WHERE root_id=?", [root.id])
-            var known: [String: Row] = [:]
-            for r in existing { known[r.string("path")] = r }
-
-            // Compute quick hashes off-transaction for new/changed files
-            var hashForPath: [String: String] = [:]
-            for (path, info) in found {
-                if Task.isCancelled { return }
-                if let r = known[path] {
-                    if r.int("size") != info.0 || abs(r.double("mtime") - info.1) > 1 {
-                        hashForPath[path] = QuickHash.compute(path, size: info.0) ?? ""
-                    }
-                } else {
-                    hashForPath[path] = QuickHash.compute(path, size: info.0) ?? ""
-                }
-            }
-
-            // 1) & 2) Batch all missing / moved / new updates inside a single SQLite transaction
-            let now = Date().timeIntervalSince1970
-            var newCount = 0
-            db.transaction {
-                for (path, r) in known where found[path] == nil {
-                    if r.int("missing") == 0 { db.run("UPDATE videos SET missing=1 WHERE id=?", [r.int("id")]) }
-                }
-                for (path, info) in found {
-                    if let r = known[path] {
-                        if r.int("missing") != 0 { db.run("UPDATE videos SET missing=0 WHERE id=?", [r.int("id")]) }
-                        if let qh = hashForPath[path] {
-                            db.run("UPDATE videos SET size=?, mtime=?, qhash=?, probed=0 WHERE id=?", [info.0, info.1, qh, r.int("id")])
-                        }
-                        continue
-                    }
-                    let qh = hashForPath[path] ?? ""
-                    // Move tracking: same content hash as a missing entry → relink instead of creating a duplicate
-                    if !qh.isEmpty, let moved = db.query("SELECT id FROM videos WHERE qhash=? AND missing=1 LIMIT 1", [qh]).first {
-                        let title = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-                        db.run("UPDATE videos SET path=?, root_id=?, title=?, missing=0, mtime=? WHERE id=?", [path, root.id, title, info.1, moved.int("id")])
-                        continue
-                    }
-                    let title = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-                    db.run("INSERT OR IGNORE INTO videos(root_id, path, title, size, mtime, added, qhash) VALUES(?,?,?,?,?,?,?)",
-                           [root.id, path, title, info.0, info.1, now, qh])
-                    newCount += 1
-                }
-            }
-            report(L("\(root.name): 새 파일 \(newCount)개"), 0.1)
+            if LibraryIndex.isUnavailable(root.path) { skipped.insert(root.id); continue }
+            let list = Self.contents(of: root.path, fm: fm)
+            files[root.id] = list.videos
+            names.merge(list.names) { a, _ in a }
         }
+        if Task.isCancelled { return }
+
+        // 2) 새 파일과 바뀐 파일의 지문을 계산한 뒤 DB에 한 번에 반영
+        var sizes: [String: LibraryIndex.FoundFile] = [:]
+        for list in files.values { sizes.merge(list) { a, _ in a } }
+        var hashes: [String: String] = [:]
+        for path in LibraryIndex.needsHash(sizes, in: db) {
+            if Task.isCancelled { return }
+            hashes[path] = QuickHash.compute(path, size: sizes[path]?.size ?? 0) ?? ""
+        }
+        let outcome = LibraryIndex.apply(files, hashes: hashes, skippedRoots: skipped, to: db)
+        // 지운 영상의 번호를 새 영상이 다시 쓰면 예전 썸네일이 보이므로 남은 파일을 정리
+        (outcome.deleted + outcome.added).forEach(VideoFiles.remove)
+        outcome.changed.forEach(VideoFiles.removeThumbnails)
+        for id in outcome.restored { LibraryIndex.reindexSubtitles(of: id, in: db) }
+
+        // 코덱 묶음이 새로 생겼으면, 그 전에 읽지 못했던 영상을 다시 분석
+        let hasCodecs = Tools.ffmpeg != nil, codecKey = "scan.hadCodecs"
+        if hasCodecs, !UserDefaults.standard.bool(forKey: codecKey) {
+            db.run("UPDATE videos SET probed=0 WHERE missing=0 AND (duration<=0 OR vcodec='')")
+        }
+        UserDefaults.standard.set(hasCodecs, forKey: codecKey)
+
+        // 영상 옆의 자막 파일을 다시 맞춤 (잘못 연결된 것은 빼고, 새로 생긴 것은 등록)
+        LibraryIndex.syncSidecars(names, in: db)
+        report(L("파일 검색 중…"), 0.1)
 
         // 3) Probe metadata + covers scaled to hardware profile concurrency
         let pending = db.query("SELECT id, path FROM videos WHERE probed=0 AND missing=0")
@@ -881,7 +907,7 @@ struct Scanner {
                     }
                     // Existing subtitle files next to the video become searchable immediately.
                     for sub in SubtitleIO.sidecars(for: path) {
-                        LibraryStore.registerSubtitle(db: db, videoID: id, url: sub,
+                        LibraryIndex.registerSubtitle(db, videoID: id, url: sub,
                                                       lang: SubtitleIO.guessLanguage(fromFileName: sub.lastPathComponent),
                                                       kind: "sidecar", model: "", cues: nil)
                     }

@@ -131,19 +131,13 @@ enum FolderOps {
     /// 영상과 함께 옮길 자막 파일. "영상1"과 "영상10"처럼 이름 앞부분이 같으면 더 길게 일치하는 영상의 자막으로 보고,
     /// 이름이 같은 다른 영상(확장자만 다름)과 함께 쓰는 자막은 옮기지 않습니다.
     static func companionSubtitles(of videoPath: String) -> [String] {
-        let dir = parent(videoPath)
-        func stem(_ name: String) -> String { (name as NSString).deletingPathExtension.lowercased() }
-        func ext(_ name: String) -> String { (name as NSString).pathExtension.lowercased() }
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { !$0.hasPrefix(".") }
-        let own = stem(last(videoPath))
-        let others = names.filter { videoExtensions.contains(ext($0)) && $0 != last(videoPath) }.map(stem)
-        if others.contains(own) { return [] }
-        return names.filter { name in
-            guard subtitleExtensions.contains(ext(name)) else { return false }
-            let s = stem(name)
-            guard s.hasPrefix(own) else { return false }
-            return !others.contains { $0.count > own.count && s.hasPrefix($0) }
-        }.sorted().map { join(dir, $0) }
+        let dir = parent(videoPath), own = SidecarIndex.stem(last(videoPath))
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+        let shared = names.contains { name in
+            name != last(videoPath) && !name.hasPrefix(".") && videoExtensions.contains((name as NSString).pathExtension.lowercased())
+                && SidecarIndex.stem(name) == own
+        }
+        return shared ? [] : SidecarIndex(names: names).subtitles(of: last(videoPath)).map { join(dir, $0) }
     }
 
     /// 덮어쓰지 않고, 같은 디스크 안에서만 옮깁니다. 그래서 복사 없이 한 번에 끝나고 중간에 끊긴 상태가 생기지 않습니다.

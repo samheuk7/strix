@@ -41,7 +41,7 @@ struct OnDevicePackInfo: Identifiable, Hashable, Sendable {
 
 enum OnDeviceTranslationHelper {
     static var isSupportedOS: Bool {
-        if #available(macOS 15.0, *) { return true }
+        if #available(macOS 26.0, *) { return true }
         return false
     }
 
@@ -561,12 +561,7 @@ final class SubtitleTranslator: @unchecked Sendable {
                     _ = try enqueueNext()
                 }
             }
-            try? FileManager.default.removeItem(at: progressFile)
-            return cues.enumerated().map { idx, c in
-                var c = c
-                c.translation = translations[idx] ?? c.text
-                return c
-            }
+            return try finished(cues, translations)
         }
 
         var i = 0
@@ -610,10 +605,20 @@ final class SubtitleTranslator: @unchecked Sendable {
             progress(Double(done) / Double(max(1, n)), "[\(tag)] \(done)/\(n) \(Fmt.eta(eta))")
             i = end
         }
-        try? FileManager.default.removeItem(at: progressFile)
+        return try finished(cues, translations)
+    }
+
+    /// 외부 AI가 끝내 번역하지 않은 줄은 번역을 비워 둡니다(화면에는 원문이 나옴). 반 넘게 빠졌으면 실패로 봅니다.
+    /// 빠진 줄이 있으면 진행 기록을 남겨, 다시 시도할 때 그 줄만 번역합니다.
+    private func finished(_ cues: [Cue], _ translations: [Int: String]) throws -> [Cue] {
+        let missing = cues.indices.filter { translations[$0] == nil }.count
+        if missing == 0 { try? FileManager.default.removeItem(at: progressFile) }
+        if missing * 2 > cues.count {
+            throw ProcessError.failed(L("번역하지 못해 원문을 그대로 둔 줄이 \(missing)개 있습니다."))
+        }
         return cues.enumerated().map { idx, c in
             var c = c
-            c.translation = translations[idx] ?? c.text
+            c.translation = translations[idx]
             return c
         }
     }
@@ -783,6 +788,21 @@ final class SubtitleTranslator: @unchecked Sendable {
                 pivotHop2 = TranslationSession(installedSource: enLang, target: tgtLang)
             }
 
+            // 용어집의 용어가 이 번역기에서 어떻게 번역되는지 미리 알아 둠 (번역문에서 그 표현을 찾아 바꾸기 위함)
+            var rendered: [String: String] = [:]
+            let terms = options.glossary.map(\.0).filter { term in
+                !term.isEmpty && indices.contains { cues[$0].text.localizedCaseInsensitiveContains(term) }
+            }
+            if !terms.isEmpty, let first = directSession ?? pivotHop1 {
+                func translated(_ texts: [String], by session: TranslationSession) async throws -> [String] {
+                    try await session.translations(from: texts.map { TranslationSession.Request(sourceText: $0) }).map(\.targetText)
+                }
+                if var texts = try? await translated(terms, by: first) {
+                    if let second = pivotHop2 { texts = (try? await translated(texts, by: second)) ?? [] }
+                    for (term, text) in zip(terms, texts) { rendered[term] = text.trimmingCharacters(in: .whitespacesAndNewlines) }
+                }
+            }
+
             var pos = 0
             while pos < indices.count {
                 try Task.checkCancellation()
@@ -810,7 +830,7 @@ final class SubtitleTranslator: @unchecked Sendable {
                     map.reserveCapacity(responses.count)
                     for (k, resp) in responses.enumerated() {
                         let id = resp.clientIdentifier.flatMap(Int.init) ?? (k < batchIDs.count ? batchIDs[k] : -1)
-                        if id >= 0 && id < n { map[id] = applyGlossary(resp.targetText) }
+                        if id >= 0 && id < n { map[id] = SubtitleText.applyGlossary(options.glossary, to: resp.targetText, source: cues[id].text, rendered: rendered) }
                     }
                     translatedTexts = map
                 } else if let hop1 = pivotHop1, let hop2 = pivotHop2 {
@@ -832,7 +852,7 @@ final class SubtitleTranslator: @unchecked Sendable {
                     map.reserveCapacity(finalResps.count)
                     for (k, resp) in finalResps.enumerated() {
                         let id = resp.clientIdentifier.flatMap(Int.init) ?? (k < batchIDs.count ? batchIDs[k] : -1)
-                        if id >= 0 && id < n { map[id] = applyGlossary(resp.targetText) }
+                        if id >= 0 && id < n { map[id] = SubtitleText.applyGlossary(options.glossary, to: resp.targetText, source: cues[id].text, rendered: rendered) }
                     }
                     translatedTexts = map
                 } else {
@@ -868,14 +888,6 @@ final class SubtitleTranslator: @unchecked Sendable {
         #else
         throw TranslateError.onDeviceUnavailable(L("이 빌드 환경은 Translation 프레임워크를 지원하지 않습니다."))
         #endif
-    }
-
-    private func applyGlossary(_ text: String) -> String {
-        var result = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        for (srcTerm, tgtTerm) in options.glossary where !srcTerm.isEmpty && !tgtTerm.isEmpty {
-            result = result.replacingOccurrences(of: srcTerm, with: tgtTerm)
-        }
-        return result
     }
 
     private func requestBatch(user: String, ids: [Int]) async throws -> [Int: String] {

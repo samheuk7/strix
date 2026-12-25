@@ -140,28 +140,39 @@ extension JobQueue {
             if flag.value { signalProcess(pid, pause: true) }
         }
 
-        let opts = AdCutOptions(
-            useAI: settings.enableCloudAI && settings.useAIForAdCut && !settings.openAIModel.isEmpty,
-            aiBaseURL: settings.openAIBaseURL,
-            aiKey: settings.openAIKey,
-            aiModel: settings.openAIModel,
-            lowPriority: settings.whisperPriority.isLowPriority
-        )
-        let ads = try await AdDetector.detect(
-            videoPath: video.path,
-            duration: video.duration,
-            cues: cues,
-            options: opts,
-            onPID: onPID
-        ) { frac, msg in
-            report(frac, msg, nil)
-        }
-        flag.pid = 0
-
-        guard !ads.isEmpty else {
-            update(job.id) { $0.note = L("광고 구간이 감지되지 않았습니다") }
+        // 1) 구간을 찾기만 하고, 자르는 것은 사용자가 작업 목록에서 확인한 뒤에
+        guard job.cutsApproved == true else {
+            let opts = AdCutOptions(
+                useAI: settings.enableCloudAI && settings.useAIForAdCut && !settings.openAIModel.isEmpty,
+                aiBaseURL: settings.openAIBaseURL,
+                aiKey: settings.openAIKey,
+                aiModel: settings.openAIModel,
+                lowPriority: settings.whisperPriority.isLowPriority
+            )
+            let found = try await AdDetector.detect(
+                videoPath: video.path,
+                duration: video.duration,
+                cues: cues,
+                options: opts,
+                onPID: onPID
+            ) { frac, msg in
+                report(frac, msg, nil)
+            }
+            flag.pid = 0
+            update(job.id) {
+                $0.cuts = found.map {
+                    CutCandidate(start: $0.start, end: $0.end, reason: $0.kind == .commercialBreak ? "" : $0.reason, selected: $0.confidence >= 0.7)
+                }
+                $0.note = found.isEmpty ? L("광고 구간이 감지되지 않았습니다") : L("광고로 보이는 구간 \(found.count)개를 찾았습니다. 확인한 뒤 자르세요.")
+            }
             return
         }
+
+        // 2) 확인한 구간만 자름
+        let ads = (job.cuts ?? []).filter(\.selected).map {
+            AdSegment(start: $0.start, end: $0.end, kind: .sponsor, reason: $0.reason, confidence: 1)
+        }
+        guard !ads.isEmpty else { return }
 
         let srcURL = URL(fileURLWithPath: video.path)
         let base = srcURL.deletingPathExtension().lastPathComponent
@@ -172,7 +183,7 @@ extension JobQueue {
         }
         let outURL = outDir.appendingPathComponent("\(base).adcut.\(ext)")
 
-        try await AdCutter.cutVideo(
+        let kept = try await AdCutter.cutVideo(
             videoPath: video.path,
             duration: video.duration,
             ads: ads,
@@ -186,7 +197,7 @@ extension JobQueue {
 
         // Also save synchronized subtitle next to the cut video if subtitles existed.
         if let sub = preferredSub, !cues.isEmpty {
-            let remapped = AdCutter.remapCues(cues, removing: ads)
+            let remapped = TranscriptPostProcessor.finalizeCues(CutTimeline.remap(cues, keeping: kept))
             let langSuffix = sub.lang.isEmpty ? "sub" : sub.lang
             let subOut = outDir.appendingPathComponent("\(base).adcut.\(langSuffix).srt")
             try? SubtitleIO.render(remapped, format: .srt, content: .original).write(to: subOut, atomically: true, encoding: .utf8)
@@ -340,6 +351,7 @@ extension JobQueue {
         var succeeded: [String] = []
         var paths: [String: String] = [:]
         var failures: [(String, String)] = []
+        var untranslated = 0
         try await withThrowingTaskGroup(of: (String, Result<[Cue], Error>).self) { group in
             var pending = targets[...]
             func launch() {
@@ -379,6 +391,7 @@ extension JobQueue {
                         library.registerSubtitle(videoID: video.id, url: biURL, lang: target, kind: "bilingual", model: opts.model, cues: translated)
                     }
                     succeeded.append(target)
+                    untranslated += translated.filter { $0.translation == nil }.count
                     paths[target] = trURL.path
                     if target == primary && !addsOthersOnly {
                         announceFinishedSubtitle(videoID: video.id, path: trURL.path)
@@ -407,6 +420,10 @@ extension JobQueue {
         let failNote = failures.isEmpty ? "" : L(" · 실패: ") + failures.map { languageName($0.0) }.joined(separator: ", ")
         update(jobID) {
             $0.note = L("\(cat.title) 완료 (\(names) · \(badge))\(failNote)")
+            if untranslated > 0 {
+                let warning = L("번역하지 못해 원문을 그대로 둔 줄이 \(untranslated)개 있습니다.")
+                $0.error = $0.error.map { $0 + "\n" + warning } ?? warning
+            }
             if !failures.isEmpty {
                 // Keep a warning from the recognition stage above the translation errors.
                 let failed = failures.map { "\(languageName($0.0)): \($0.1)" }.joined(separator: "\n")
@@ -431,10 +448,16 @@ extension JobQueue {
             dir = AppPaths.subtitles.appendingPathComponent("\(video.id)", isDirectory: true)
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         }
+        // 외부 자막과 사용자가 직접 고친 자막은 덮어쓰지 않고 새 이름으로 저장
+        let ours = library.replaceableSubtitles(of: video.id)
+        func usable(_ url: URL) -> Bool {
+            url.path != avoiding && (!FileManager.default.fileExists(atPath: url.path) || ours.contains(url.path))
+        }
         var url = dir.appendingPathComponent("\(base).\(suffix).\(ext)")
-        let ours = Set(library.subtitles(for: video.id).filter { $0.kind != "sidecar" }.map(\.path))
-        if url.path == avoiding || (FileManager.default.fileExists(atPath: url.path) && !ours.contains(url.path)) {
-            url = dir.appendingPathComponent("\(base).\(suffix).strix.\(ext)")
+        var number = 1
+        while !usable(url) {
+            url = dir.appendingPathComponent("\(base).\(suffix).strix\(number > 1 ? String(number) : "").\(ext)")
+            number += 1
         }
         return url
     }

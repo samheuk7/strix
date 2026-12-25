@@ -162,14 +162,15 @@ final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate, @unc
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    func notifyJobCompleted(videoID: Int64, title: String, subtitle: String) {
+    /// - videoID: 알림을 누르면 재생할 영상 (nil이면 앱만 앞으로)
+    func notifyJobCompleted(videoID: Int64?, title: String, subtitle: String) {
         guard isAvailable else { return }
         if !initialized { setup() }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = subtitle
         content.sound = .default
-        content.userInfo = ["videoID": videoID]
+        if let videoID { content.userInfo = ["videoID": videoID] }
         let req = UNNotificationRequest(identifier: "strix-job-\(UUID().uuidString)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(req) { _ in }
     }
@@ -192,6 +193,8 @@ final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate, @unc
                 NSApp.activate(ignoringOtherApps: true)
                 NotificationCenter.default.post(name: .strixOpenPlayer, object: vid)
             }
+        } else {
+            DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
         }
         completionHandler()
     }

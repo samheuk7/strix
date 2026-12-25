@@ -90,7 +90,10 @@ final class CodecPack: ObservableObject {
                 await MainActor.run { self?.state = .installing }
                 try await Self.verifyAndUnpack(zip, sha256: release.sha256, version: release.version)
                 Tools.clearCache()
-                await MainActor.run { self?.state = .installed(version: release.version) }
+                await MainActor.run {
+                    self?.state = .installed(version: release.version)
+                    NotificationCenter.default.post(name: .strixCodecsInstalled, object: nil)
+                }
             } catch is CancellationError {
                 await MainActor.run { self?.refresh() }
             } catch {

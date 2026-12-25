@@ -35,7 +35,7 @@ struct AddOnSettings: View {
                     isOn: $settings.enableAdCut
                 )
                 if settings.enableAdCut {
-                    Toggle(L("자막 생성 후 광고 장면 자동 자르기"), isOn: $settings.autoCutAdsAfterTranscribe)
+                    Toggle(L("자막 생성 후 광고 구간 자동으로 찾기 (자르기 전에 확인)"), isOn: $settings.autoCutAdsAfterTranscribe)
                         .padding(.leading, 18)
                     if settings.enableCloudAI {
                         Toggle(L("외부 AI로 광고 구간 정밀 판별 (은근한 협찬·PPL 보조)"), isOn: $settings.useAIForAdCut)

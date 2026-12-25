@@ -101,6 +101,7 @@ struct GeneralSettings: View {
                         try? FileManager.default.removeItem(at: AppPaths.sub("compat"))
                     }.help(L("중단된 자막 작업의 이어하기 데이터와 호환 모드 변환 파일을 지웁니다"))
                 }
+                Toggle(L("하루에 한 번 새 버전 확인 (GitHub)"), isOn: $settings.checkForUpdates)
                 Button(L("초기 사양·기능 마법사 다시 열기…")) { showSetup = true }
             }
         }

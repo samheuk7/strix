@@ -120,6 +120,7 @@ struct DuplicatesView: View {
 }
 
 struct VideoDuplicatesView: View {
+    @EnvironmentObject var app: AppModel
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var settings: AppSettings
     @State private var confirm: [Video]?
@@ -163,18 +164,14 @@ struct VideoDuplicatesView: View {
         .alert(L("중복 파일을 휴지통으로 옮길까요?"), isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
             Button(L("휴지통으로 이동"), role: .destructive) {
                 if let g = confirm {
-                    // Carry tags over to the kept file first.
-                    let keep = g[0]
-                    let others = g.dropFirst()
-                    let tagNames = Set(others.flatMap { $0.tagIDs }).compactMap { id in library.tags.first { $0.id == id }?.name }
-                    for n in tagNames { library.addTag(named: n, to: [keep.id]) }
-                    library.moveToTrash(Set(others.map(\.id)))
+                    // 지우는 영상의 태그·별점·메모·북마크는 남기는 영상으로 합쳐집니다.
+                    app.trash(Set(g.dropFirst().map(\.id)), mergingInto: g[0].id)
                 }
                 confirm = nil
             }
             Button(L("취소"), role: .cancel) { confirm = nil }
         } message: {
-            Text(L("휴지통에서 되돌릴 수 있습니다. 지워지는 파일의 태그는 남기는 파일로 옮겨집니다."))
+            Text(L("휴지통에서 되돌릴 수 있습니다. 지우는 파일의 태그·별점·메모·북마크는 남기는 파일로 옮깁니다."))
         }
     }
 }
@@ -458,6 +455,7 @@ struct JobRow: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject private var playerHost: AppModel
+    @State private var reviewingCuts = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -505,6 +503,8 @@ struct JobRow: View {
                 Button { jobs.cancel(job.id) } label: { Image(systemName: "stop.circle") }.help(L("취소 (진행분은 저장되어 다음에 이어서 합니다)")).buttonStyle(.borderless).accessibilityLabel(L("작업 취소"))
             case .failed, .cancelled:
                 Button { jobs.retry(job.id) } label: { Image(systemName: "arrow.clockwise") }.help(L("다시 시도 / 이어서 하기")).buttonStyle(.borderless).accessibilityLabel(L("다시 시도"))
+            case .done where job.needsCutReview:
+                Button(L("확인하고 자르기…")) { reviewingCuts = true }
             case .done:
                 Button {
                     playerHost.play(job.videoID)
@@ -546,6 +546,70 @@ struct JobRow: View {
             }
         }
         .padding(.vertical, 3)
+        .sheet(isPresented: $reviewingCuts) {
+            CutReviewSheet(job: job).environmentObject(jobs).environmentObject(playerHost)
+        }
+    }
+}
+
+/// 광고로 찾은 구간을 확인하고 자를 것만 고르는 창
+private struct CutReviewSheet: View {
+    let job: Job
+    @EnvironmentObject var jobs: JobQueue
+    @EnvironmentObject var app: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var cuts: [CutCandidate]
+
+    init(job: Job) {
+        self.job = job
+        _cuts = State(initialValue: job.cuts ?? [])
+    }
+
+    var body: some View {
+        let chosen = cuts.filter(\.selected)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L("광고 자르기")).font(.headline)
+            Text(L("선택한 구간을 뺀 새 영상을 만듭니다. 원본 파일은 그대로 둡니다.")).font(.caption).foregroundStyle(.secondary)
+            List($cuts) { $cut in
+                HStack(spacing: 10) {
+                    Toggle(isOn: $cut.selected) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(Fmt.time(cut.start)) – \(Fmt.time(cut.end))  (\(Fmt.time(cut.duration)))").monospacedDigit()
+                            if !cut.reason.isEmpty {
+                                Text(cut.reason).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            }
+                        }
+                    }
+                    Spacer()
+                    Button {
+                        close()
+                        app.play(job.videoID, start: cut.start)
+                    } label: { Image(systemName: "play.circle") }
+                        .buttonStyle(.borderless)
+                        .help(L("바로 재생"))
+                        .accessibilityLabel(L("바로 재생"))
+                }
+            }
+            .frame(minHeight: 180)
+            HStack {
+                Text("\(chosen.count)/\(cuts.count) · \(Fmt.time(chosen.reduce(0) { $0 + $1.duration }))").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button(L("닫기")) { close() }.keyboardShortcut(.cancelAction)
+                Button(L("광고 자르기")) {
+                    jobs.approveCuts(job.id, cuts)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(chosen.isEmpty)
+            }
+        }
+        .padding(18)
+        .frame(width: 460, height: 400)
+    }
+
+    private func close() {
+        jobs.saveCuts(job.id, cuts)
+        dismiss()
     }
 }
 

@@ -24,7 +24,7 @@ struct DatabaseTests {
 
     @Test func freshDatabaseHasCurrentSchema() throws {
         let db = try Database(path: tempPath())
-        #expect(db.scalarInt("PRAGMA user_version") == 1)
+        #expect(db.scalarInt("PRAGMA user_version") == 2)
         let t = tables(db)
         for name in ["roots", "videos", "tags", "video_tags", "bookmarks", "subtitles", "cues_fts", "jobs",
                      "idx_videos_qhash", "idx_videos_root"] {
@@ -39,7 +39,7 @@ struct DatabaseTests {
             addVideo(db)
         }
         let again = try Database(path: path)
-        #expect(again.scalarInt("PRAGMA user_version") == 1)
+        #expect(again.scalarInt("PRAGMA user_version") == 2)
         #expect(again.scalarInt("SELECT COUNT(*) FROM videos") == 1)
     }
 
@@ -75,6 +75,65 @@ struct DatabaseTests {
         #expect(db.scalarInt("SELECT COUNT(*) FROM videos") == 0)
         try db.transaction { addVideo(db) }
         #expect(db.scalarInt("SELECT COUNT(*) FROM videos") == 1)
+    }
+
+    @Test func upgradesVersion1Library() throws {
+        let path = tempPath()
+        do {
+            let db = try Database(path: path)
+            addVideo(db)
+            // 1.3.0까지의 파일과 같은 상태로 되돌림
+            try db.exec("ALTER TABLE videos DROP COLUMN trashed_at; ALTER TABLE subtitles DROP COLUMN edited; PRAGMA user_version = 1;")
+        }
+        let again = try Database(path: path)
+        #expect(again.scalarInt("PRAGMA user_version") == 2)
+        #expect(again.scalarInt("SELECT COUNT(*) FROM videos WHERE trashed_at IS NULL") == 1)
+    }
+
+    /// 공개 전 개발 버전의 라이브러리는 버전 번호가 더 높지만 새 열이 없음. 건너뛰면 영상 목록이 모두 비어 보임
+    @Test(arguments: [2, 3, 7]) func addsMissingColumnsWhateverTheVersionNumber(version: Int) throws {
+        let path = tempPath()
+        do {
+            let db = try Database(path: path)
+            addVideo(db)
+            try db.exec("ALTER TABLE videos DROP COLUMN trashed_at; ALTER TABLE subtitles DROP COLUMN edited; PRAGMA user_version = \(version);")
+        }
+        let again = try Database(path: path)
+        #expect(again.query("SELECT * FROM videos WHERE trashed_at IS NULL").count == 1)
+        #expect(again.query("SELECT edited FROM subtitles").isEmpty)
+        #expect(again.scalarInt("PRAGMA user_version") == Int64(version))
+        let file = LibraryIndex.FoundFile(size: 0, mtime: 0)
+        #expect(LibraryIndex.apply([1: ["/v/a.mp4": file]], hashes: [:], skippedRoots: [], to: again).added.isEmpty)
+    }
+
+    @Test func dailyBackupKeepsRecentCopies() throws {
+        let path = tempPath()
+        let folder = (path as NSString).deletingLastPathComponent + "/backups"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let db = try Database(path: path)
+        addVideo(db)
+        for day in 0..<4 {
+            let now = Date(timeIntervalSince1970: 1_750_000_000 + Double(day) * 86400)
+            #expect(try Database.dailyBackUp(path, in: folder, keep: 2, now: now))
+            #expect(try !Database.dailyBackUp(path, in: folder, keep: 2, now: now))
+        }
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder).sorted()
+        #expect(files.count == 2)
+        let copy = try Database(path: folder + "/" + (files.last ?? ""))
+        #expect(copy.scalarInt("SELECT COUNT(*) FROM videos") == 1)
+    }
+
+    @Test func reportsWriteErrorsButNotDuplicates() throws {
+        final class Box: @unchecked Sendable { var messages: [String] = [] }
+        let box = Box()
+        let db = try Database(path: ":memory:")
+        db.onWriteError = { box.messages.append($0) }
+        addVideo(db)
+        db.run("INSERT INTO videos(root_id, path, title, added) VALUES(1,'/v/a.mp4','a',1)")
+        #expect(box.messages.isEmpty)
+        try db.exec("PRAGMA query_only = ON")
+        db.run("UPDATE videos SET rating=5")
+        #expect(box.messages.count == 1)
     }
 
     @Test func refusesUnopenablePath() {

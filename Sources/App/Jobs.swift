@@ -5,7 +5,13 @@ import Combine
 @MainActor
 final class JobQueue: ObservableObject {
     @Published private(set) var jobs: [Job] = []
-    @Published var userPaused = false { didSet { applyPause() } }
+    /// 앱을 다시 열어도 멈춘 상태를 유지합니다.
+    @Published var userPaused = UserDefaults.standard.bool(forKey: "jobs.userPaused") {
+        didSet {
+            if !PerfTest.requested { UserDefaults.standard.set(userPaused, forKey: "jobs.userPaused") }
+            applyPause()
+        }
+    }
     @Published private(set) var playingCount = 0
     @Published private(set) var isDualLaneActive = false
     @Published var sleepAfterBatch = false {
@@ -30,6 +36,7 @@ final class JobQueue: ObservableObject {
     /// 동시 개수를 줄인 이유 (화면 표시용, 줄이지 않았으면 nil)
     @Published private(set) var concurrencyNote: String?
     private var lastSentParallel = 0
+    private var lastFailure: (message: String, at: Date)?
 
     // Lane 2: Translation (Apple On-Device / Cloud AI) & AdCut
     private var postTask: Task<Void, Never>?
@@ -308,6 +315,27 @@ final class JobQueue: ObservableObject {
         pump()
     }
 
+    /// 이 영상들의 끝나지 않은 작업을 모두 취소합니다.
+    func cancelJobs(ofVideos ids: Set<Int64>) {
+        for job in jobs where job.state.isActive && ids.contains(job.videoID) { cancel(job.id) }
+    }
+
+    /// 확인 창에서 고른 구간을 기억합니다 (아직 자르지 않음).
+    func saveCuts(_ id: UUID, _ cuts: [CutCandidate]) {
+        guard let i = jobs.firstIndex(where: { $0.id == id }), jobs[i].needsCutReview, jobs[i].cuts != cuts else { return }
+        jobs[i].cuts = cuts
+        persist()
+    }
+
+    /// 사용자가 확인한 광고 구간을 자르기 시작합니다.
+    func approveCuts(_ id: UUID, _ cuts: [CutCandidate]) {
+        guard let i = jobs.firstIndex(where: { $0.id == id }), jobs[i].needsCutReview else { return }
+        jobs[i].cuts = cuts
+        jobs[i].cutsApproved = true
+        jobs[i].note = nil
+        retry(id)
+    }
+
     func retry(_ id: UUID) {
         guard let i = jobs.firstIndex(where: { $0.id == id }) else { return }
         jobs[i].state = .queued; jobs[i].error = nil; jobs[i].progress = 0; jobs[i].message = ""; jobs[i].eta = nil
@@ -380,6 +408,24 @@ final class JobQueue: ObservableObject {
         }
     }
 
+    /// 취소한 작업이 멈췄을 때. 그사이 '다시 시도'를 눌렀으면 대기 상태를 그대로 둡니다.
+    private func finishCancelled(_ id: UUID) {
+        update(id) {
+            if $0.state != .queued { $0.state = .cancelled }
+            $0.eta = nil
+        }
+    }
+
+    private func finishFailed(_ id: UUID, _ error: Error) {
+        let message = error.shownDescription
+        update(id) { $0.state = .failed; $0.error = message; $0.eta = nil }
+        guard settings.notifyOnJobComplete, !isShuttingDown, let job = jobs.first(where: { $0.id == id }) else { return }
+        // 같은 이유로 잇따라 실패하면 (모델 없음, 서버 끊김 등) 한 번만 알림
+        if let last = lastFailure, last.message == message, Date().timeIntervalSince(last.at) < 600 { return }
+        lastFailure = (message, Date())
+        CompletionNotifier.shared.notifyJobCompleted(videoID: nil, title: job.title, subtitle: "\(JobState.failed.label): \(message)")
+    }
+
     private func checkBatchSleepTrigger() {
         let anyRunningOrQueued = (!whisperLanes.isEmpty || postTask != nil || !stage2Queue.isEmpty || queuedCount > 0)
         BatchPowerController.shared.setJobsActive(settings.preventSleepDuringJobs && anyRunningOrQueued && !isPaused)
@@ -401,7 +447,7 @@ final class JobQueue: ObservableObject {
     }
 
     func clearFinished() {
-        jobs.removeAll { !$0.state.isActive }
+        jobs.removeAll { !$0.state.isActive && !$0.needsCutReview }
         persist()
     }
 
@@ -487,6 +533,11 @@ final class JobQueue: ObservableObject {
                     throw ProcessError.failed(L("라이브러리에서 영상을 찾을 수 없습니다"))
                 }
                 if let handoff = try await self.runTranscribeStage1(job, video, translateAfter: translateAfter, flag: flag) {
+                    if Task.isCancelled {
+                        // 인식이 끝나는 순간 취소됨: 번역은 하지 않고 원문만 저장
+                        self.keepOriginal(jobID: job.id, draftPath: handoff.sourcePath, lang: handoff.sourceLang)
+                        throw CancellationError()
+                    }
                     self.stage2Queue.append(handoff)
                     self.update(job.id) {
                         $0.progress = max($0.progress, 0.78)
@@ -504,12 +555,12 @@ final class JobQueue: ObservableObject {
                     self.handleJobCompletion(jobID: job.id)
                 }
             } catch is CancellationError {
-                self.update(job.id) { $0.state = .cancelled; $0.eta = nil }
+                self.finishCancelled(job.id)
             } catch {
                 if Task.isCancelled {
-                    self.update(job.id) { $0.state = .cancelled; $0.eta = nil }
+                    self.finishCancelled(job.id)
                 } else {
-                    self.update(job.id) { $0.state = .failed; $0.error = error.shownDescription; $0.eta = nil }
+                    self.finishFailed(job.id, error)
                 }
             }
             flag.pid = 0
@@ -554,12 +605,12 @@ final class JobQueue: ObservableObject {
                     self.enqueueCutAds([handoff.video.id])
                 }
             } catch is CancellationError {
-                self.update(handoff.jobID) { $0.state = .cancelled; $0.eta = nil }
+                self.finishCancelled(handoff.jobID)
             } catch {
                 if Task.isCancelled {
-                    self.update(handoff.jobID) { $0.state = .cancelled; $0.eta = nil }
+                    self.finishCancelled(handoff.jobID)
                 } else {
-                    self.update(handoff.jobID) { $0.state = .failed; $0.error = error.shownDescription; $0.eta = nil }
+                    self.finishFailed(handoff.jobID, error)
                 }
             }
             self.postFlag.pid = 0
@@ -601,12 +652,12 @@ final class JobQueue: ObservableObject {
                 }
                 self.handleJobCompletion(jobID: job.id)
             } catch is CancellationError {
-                self.update(job.id) { $0.state = .cancelled; $0.eta = nil }
+                self.finishCancelled(job.id)
             } catch {
                 if Task.isCancelled {
-                    self.update(job.id) { $0.state = .cancelled; $0.eta = nil }
+                    self.finishCancelled(job.id)
                 } else {
-                    self.update(job.id) { $0.state = .failed; $0.error = error.shownDescription; $0.eta = nil }
+                    self.finishFailed(job.id, error)
                 }
             }
             self.postFlag.pid = 0
@@ -658,8 +709,9 @@ final class JobQueue: ObservableObject {
             guard shouldEmit else { return }
             Task { @MainActor in
                 self?.update(id) { j in
+                    guard j.state == .running || j.state == .paused else { return }
                     j.progress = p; j.message = msg; j.eta = eta
-                    if j.state == .running || j.state == .paused { j.state = flag.value ? .paused : .running }
+                    j.state = flag.value ? .paused : .running
                 }
             }
         }
@@ -681,8 +733,11 @@ final class JobQueue: ObservableObject {
         var stage2ByID: [UUID: Stage2Handoff] = [:]
         for h in stage2Queue { stage2ByID[h.jobID] = h }
         if let h = activeStage2 { stage2ByID[h.jobID] = h }
-        let keep = jobs.filter { $0.state.isActive }.map { j -> Job in
+        // 끝나지 않은 작업은 모두, 실패했거나 확인을 기다리는 작업은 최근 200개까지 남김
+        let settled = Set(jobs.filter { $0.survivesRestart && !$0.state.isActive }.suffix(200).map(\.id))
+        let keep = jobs.filter { $0.state.isActive || settled.contains($0.id) }.map { j -> Job in
             var copy = j
+            guard j.state.isActive else { return copy }
             if let h = stage2ByID[j.id] {
                 copy.kind = .translate(subtitlePath: h.sourcePath, sourceLang: h.sourceLang)
             }

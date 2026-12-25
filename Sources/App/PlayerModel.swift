@@ -28,6 +28,8 @@ final class PlayerModel: ObservableObject {
     @Published var primary: SubtitleFile? {
         didSet {
             guard oldValue != primary else { return }
+            // 고치던 자막은 다른 자막으로 바뀌기 전에 저장 (자막이 새로 만들어져 저절로 바뀔 때도)
+            if cuesDirty, let oldValue { save(oldValue) }
             loadPrimary()
             // A subtitle file on screen replaces real-time captions.
             if primary != nil, liveCaptioner != nil { endLive() }
@@ -46,7 +48,8 @@ final class PlayerModel: ObservableObject {
     private var didAutoPickTrack = false
     @Published var primaryCues: [Cue] = []
     @Published var secondaryCues: [Cue] = []
-    @Published var subtitleDelay = 0.0
+    /// 싱크 보정. 자막 파일마다 기억해 두었다가 다음에 볼 때 그대로 적용합니다.
+    @Published var subtitleDelay = 0.0 { didSet { if oldValue != subtitleDelay { rememberDelay() } } }
     @Published var showSubtitles = true
     @Published private(set) var currentIndex: Int?
     // Provisional subtitles while this video's subtitle is being made (shown only when no file is selected).
@@ -56,11 +59,20 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var liveCoveredUntil = 0.0
     @Published private(set) var currentSecondary: String = ""
     @Published var cuesDirty = false
+    private var history = CueHistory()
+    @Published private(set) var canUndoEdit = false
+    @Published private(set) var canRestoreOriginal = false
+    /// 스타일이 들어 있는 ASS/SSA 자막은 고친 줄만 바꿔 저장합니다.
+    private var assDocument: ASSDocument?
     @Published private(set) var nextVideoCandidate: Video?
     @Published private(set) var autoNextCountdown: Int?
     @Published private(set) var isSummarizing = false
 
     private var started = false
+    /// 이번에 실제로 본 시간(초). 잠깐 열어 본 것은 재생 횟수로 세지 않습니다.
+    private var watched = 0.0
+    private var countedPlay = false
+    private var displayAwake: NSObjectProtocol?
     private var lastSave = Date.distantPast
     private var compatTask: Task<Void, Never>?
     private var autoNextTask: Task<Void, Never>?
@@ -99,7 +111,26 @@ final class PlayerModel: ObservableObject {
         }
     }
 
+    /// 재생하는 동안 화면이 꺼지거나 화면 보호기가 켜지지 않게 합니다.
+    private func keepDisplayAwake(_ on: Bool) {
+        if on, displayAwake == nil {
+            displayAwake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Video playback")
+        } else if !on, let token = displayAwake {
+            ProcessInfo.processInfo.endActivity(token)
+            displayAwake = nil
+        }
+    }
+
+    private func countPlay(from old: Double, to new: Double) {
+        guard !countedPlay, new > old, new - old < 5 else { return }
+        watched += new - old
+        guard watched >= (duration > 0 ? min(30, duration * 0.3) : 30) else { return }
+        countedPlay = true
+        library.recordPlayback(video.id, position: position, duration: duration, started: true)
+    }
+
     private func apply(_ s: PlayerState) {
+        if !s.paused, !paused { countPlay(from: position, to: s.position) }
         position = s.position
         liveCaptioner?.update(playhead: position - subtitleDelay, playing: !s.paused)
         if let screenReader {
@@ -109,12 +140,13 @@ final class PlayerModel: ObservableObject {
         if s.duration > 0 { duration = s.duration }
         if paused != s.paused {
             paused = s.paused
+            keepDisplayAwake(!s.paused)
             jobs.setPlaying(token, !s.paused, videoID: video.id)
             if !s.paused && !started {
                 started = true
                 LiveLog.write(String(format: "play %@ at %.1f live=%@ cachedCues=%d", video.title, position,
                                      liveCaptioner != nil ? "on" : "off", liveCues.count))
-                library.recordPlayback(video.id, position: position, duration: duration, started: true)
+                library.recordPlayback(video.id, position: position, duration: duration, started: false)
             }
         }
         if let a = loopA, let b = loopB, b > a, position >= b { engine.seek(a, exact: true) }
@@ -159,12 +191,24 @@ final class PlayerModel: ObservableObject {
         if started || position > 5 {
             library.recordPlayback(video.id, position: duration, duration: duration, started: false)
         }
-        if cuesDirty { saveCues() }
+        // 앞 영상의 재생 오류와 호환 모드 상태를 다음 영상으로 넘기지 않음
+        compatTask?.cancel()
+        compatTask = nil
+        triedCompat = false
+        needsCodecPack = false
+        errorMessage = nil
+        watched = 0
+        countedPlay = false
         endLive()
         let readingScreen = screenTextOn
         stopScreenText()
         trackBeforeLive = nil
         tracks = []
+        // 고치던 자막은 여기서 저장됨 (영상이 바뀌기 전이어야 함)
+        autoSelecting = true
+        primary = nil
+        secondary = nil
+        autoSelecting = false
         video = next
         position = 0
         duration = next.duration
@@ -173,15 +217,10 @@ final class PlayerModel: ObservableObject {
         loopA = nil
         loopB = nil
         subtitleDelay = 0
-        autoSelecting = true
-        primary = nil
-        secondary = nil
-        autoSelecting = false
         didAutoPickTrack = false
         reloadSubtitles(selectDefault: true)
         bookmarks = library.bookmarks(for: next.id)
-        let resume = (next.resumePos > 5 && next.progress < 0.95) ? next.resumePos - 2 : 0
-        engine.load(next.url, start: resume)
+        engine.load(next.url, start: Self.startPosition(for: next))
         if readingScreen { toggleScreenText() }
         flashStatus(L("다음 영상: \(next.title)"))
     }
@@ -352,6 +391,7 @@ final class PlayerModel: ObservableObject {
         if started || position > 5 {
             library.recordPlayback(video.id, position: position, duration: duration, started: false)
         }
+        keepDisplayAwake(false)
         jobs.setPlaying(token, false)
         if cuesDirty { saveCues() }
         engine.destroy()
@@ -437,8 +477,7 @@ final class PlayerModel: ObservableObject {
         primaryCues[idx].end = max(primaryCues[idx].end, next.end)
         let sep = primaryCues[idx].text.hasSuffix("\n") ? "" : " "
         primaryCues[idx].text = (primaryCues[idx].text + sep + next.text).trimmingCharacters(in: .whitespacesAndNewlines)
-        cuesDirty = true
-        updateCurrentCue()
+        noteEdit()
     }
 
     func splitCue(cueID: UUID) {
@@ -463,15 +502,13 @@ final class PlayerModel: ObservableObject {
         primaryCues[idx].text = left.isEmpty ? txt : left
         let newCue = Cue(start: splitTime, end: c.end, text: right.isEmpty ? txt : right)
         primaryCues.insert(newCue, at: idx + 1)
-        cuesDirty = true
-        updateCurrentCue()
+        noteEdit()
     }
 
     func deleteCue(cueID: UUID) {
         guard let idx = primaryCues.firstIndex(where: { $0.id == cueID }) else { return }
         primaryCues.remove(at: idx)
-        cuesDirty = true
-        updateCurrentCue()
+        noteEdit()
     }
 
     func retranslateCue(cueID: UUID) {
@@ -495,8 +532,7 @@ final class PlayerModel: ObservableObject {
                 if let translated = res.first?.translation, !translated.isEmpty,
                    let curIdx = self.primaryCues.firstIndex(where: { $0.id == cueID }) {
                     self.primaryCues[curIdx].text = translated
-                    self.cuesDirty = true
-                    self.updateCurrentCue()
+                    self.noteEdit()
                     self.flashStatus(L("선택 줄 재번역 완료"))
                 } else {
                     self.flashStatus(L("재번역 결과가 비어 있습니다"))
@@ -692,9 +728,75 @@ final class PlayerModel: ObservableObject {
     }
 
     private func loadPrimary() {
-        primaryCues = primary.flatMap { try? SubtitleIO.load(URL(fileURLWithPath: $0.path)) } ?? []
+        assDocument = nil
+        primaryCues = []
+        if let p = primary {
+            let url = URL(fileURLWithPath: p.path)
+            if ["ass", "ssa"].contains(url.pathExtension.lowercased()), let data = try? Data(contentsOf: url) {
+                let doc = ASSDocument(SubtitleIO.decode(data))
+                assDocument = doc
+                primaryCues = doc.cues
+            } else {
+                primaryCues = (try? SubtitleIO.load(url)) ?? []
+            }
+            subtitleDelay = savedDelays[p.fileName] ?? 0
+        }
         cuesDirty = false
+        history = CueHistory(primaryCues, delay: subtitleDelay)
+        canUndoEdit = false
+        canRestoreOriginal = primary.map { library.hasOriginal($0) } ?? false
         updateCurrentCue()
+    }
+
+    private var savedDelays: [String: Double] {
+        UserDefaults.standard.dictionary(forKey: "subDelay.\(video.id)") as? [String: Double] ?? [:]
+    }
+
+    private func rememberDelay() {
+        guard let name = primary?.fileName else { return }
+        var delays = savedDelays
+        delays[name] = subtitleDelay == 0 ? nil : subtitleDelay
+        if delays.isEmpty { UserDefaults.standard.removeObject(forKey: "subDelay.\(video.id)") }
+        else { UserDefaults.standard.set(delays, forKey: "subDelay.\(video.id)") }
+    }
+
+    // MARK: 자막 고치기
+
+    /// 자막을 고친 뒤에 부릅니다. 원본을 보관하고 실행 취소할 수 있게 기록합니다.
+    /// - key: 같은 값이 이어지면 한 번에 되돌립니다 (한 줄을 입력하는 동안).
+    func noteEdit(_ key: String = "") {
+        guard history.record(primaryCues, delay: subtitleDelay, key: key) else { return }
+        if !cuesDirty, let primary { library.beginEditing(primary) }
+        cuesDirty = true
+        canUndoEdit = history.canUndo
+        canRestoreOriginal = primary.map { library.hasOriginal($0) } ?? false
+        updateCurrentCue()
+    }
+
+    func undoEdit() {
+        guard let step = history.undo() else { return }
+        primaryCues = step.cues
+        if subtitleDelay != step.delay { subtitleDelay = step.delay }
+        cuesDirty = true
+        canUndoEdit = history.canUndo
+        updateCurrentCue()
+    }
+
+    /// 직접 고친 내용을 버리고 처음 자막으로 되돌립니다.
+    func restoreOriginal() {
+        guard let p = primary, library.hasOriginal(p) else { return }
+        let alert = NSAlert()
+        alert.messageText = L("원본으로 되돌리기")
+        alert.informativeText = L("직접 고친 내용이 모두 사라집니다.")
+        alert.addButton(withTitle: L("원본으로 되돌리기"))
+        alert.addButton(withTitle: L("취소"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            try library.restoreOriginal(p)
+            loadPrimary()
+        } catch {
+            errorMessage = L("자막 저장 실패: \(error.shownDescription)")
+        }
     }
 
     private func loadSecondary() {
@@ -887,7 +989,7 @@ final class PlayerModel: ObservableObject {
         guard subtitleDelay != 0 else { return }
         for i in primaryCues.indices { primaryCues[i].start += subtitleDelay; primaryCues[i].end += subtitleDelay }
         subtitleDelay = 0
-        cuesDirty = true
+        noteEdit()
     }
 
     /// Sets the delay so the selected cue starts right now (quick manual sync).
@@ -897,15 +999,26 @@ final class PlayerModel: ObservableObject {
     }
 
     func saveCues() {
-        guard let p = primary else { return }
+        if let primary { save(primary) }
+    }
+
+    /// `primaryCues`를 이 자막 파일에 저장합니다.
+    private func save(_ p: SubtitleFile) {
         let url = URL(fileURLWithPath: p.path)
-        let fmt = SubtitleFormat(rawValue: url.pathExtension.lowercased()) ?? .srt
-        let text = SubtitleIO.render(primaryCues.sorted { $0.start < $1.start }, format: fmt, content: .original, title: video.title)
+        // 그사이 지운 자막을 되살리지 않음
+        guard FileManager.default.fileExists(atPath: p.path) else { cuesDirty = false; return }
+        let text: String
+        if let assDocument {
+            text = assDocument.updated(with: primaryCues)
+        } else {
+            text = SubtitleIO.render(primaryCues.sorted { $0.start < $1.start }, format: SubtitleFormat(fileExtension: url.pathExtension) ?? .srt,
+                                     content: .original, title: video.title)
+        }
         do {
             try text.write(to: url, atomically: true, encoding: .utf8)
             library.reindex(p, cues: primaryCues)
             cuesDirty = false
-            status = L("자막 저장됨")
+            flashStatus(L("자막 저장됨"))
         } catch {
             errorMessage = L("자막 저장 실패: \(error.shownDescription)")
         }
@@ -923,7 +1036,16 @@ final class PlayerModel: ObservableObject {
                 if let j = Self.cueIndex(secondaryCues, at: cues[i].start + 0.05) { cues[i].translation = cues[i].text; cues[i].text = secondaryCues[j].text }
             }
         }
-        let text = SubtitleIO.render(cues, format: format, content: bilingual ? .bilingual : .original, title: video.title)
-        try? text.write(to: url, atomically: true, encoding: .utf8)
+        let text: String
+        if format == .ass, !bilingual, let assDocument {
+            text = assDocument.updated(with: cues)
+        } else {
+            text = SubtitleIO.render(cues, format: format, content: bilingual ? .bilingual : .original, title: video.title)
+        }
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            errorMessage = L("자막 저장 실패: \(error.shownDescription)")
+        }
     }
 }

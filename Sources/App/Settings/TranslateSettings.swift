@@ -25,10 +25,10 @@ struct TranslateSettings: View {
 
                 if settings.translationProvider == .onDevice {
                     #if canImport(Translation)
-                    if #available(macOS 15.0, *) {
+                    if #available(macOS 26.0, *) {
                         OnDeviceTranslationStatusView(targetLanguage: settings.targetLanguage)
                     } else {
-                        Text(L("온디바이스 번역은 macOS 15 이상에서 지원됩니다."))
+                        Text(L("온디바이스 배치 번역은 macOS 26 이상이 필요합니다."))
                             .font(.caption).foregroundStyle(.orange)
                     }
                     #else

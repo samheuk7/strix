@@ -272,6 +272,7 @@ struct MainView: View {
 // MARK: - Sidebar
 
 struct SidebarView: View {
+    @EnvironmentObject var app: AppModel
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var jobs: JobQueue
     @EnvironmentObject var settings: AppSettings
@@ -320,7 +321,7 @@ struct SidebarView: View {
                             }
                             Divider()
                             FolderEditMenu(path: root.path, isRoot: true)
-                            Button(L("라이브러리에서 제거 (파일은 그대로)"), role: .destructive) { library.removeRoot(root.id) }
+                            Button(L("라이브러리에서 제거 (파일은 그대로)"), role: .destructive) { app.requestRemoveRoot(root) }
                         }
                     }
                 }
@@ -431,6 +432,7 @@ struct SidebarView: View {
 // MARK: - Browser
 
 struct BrowserView: View {
+    @EnvironmentObject var app: AppModel
     @Environment(\.layoutDirection) private var layoutDirection
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var settings: AppSettings
@@ -473,7 +475,7 @@ struct BrowserView: View {
                 .background(Color.accentColor.opacity(0.08))
                 Divider()
             }
-            if library.roots.isEmpty {
+            if library.roots.isEmpty && library.videos.isEmpty {
                 EmptyLibraryView()
             } else if videos.isEmpty {
                 ContentUnavailableView(library.searchText.isEmpty ? L("영상이 없습니다") : L("검색 결과가 없습니다"),
@@ -488,7 +490,7 @@ struct BrowserView: View {
                     Text(L("파일이 이동되었다면 새 위치의 폴더를 추가하고 다시 스캔하면 태그·자막이 자동으로 연결됩니다."))
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button(L("목록에서 모두 지우기"), role: .destructive) { library.forgetMissing() }
+                    Button(L("목록에서 모두 지우기"), role: .destructive) { app.requestForgetMissing() }
                 }.padding(8)
             }
         }
@@ -1008,7 +1010,7 @@ struct VideoContextMenu: View {
             Button(L("Strix가 만든 자막만 삭제…")) { app.requestSubtitleDelete(ids, scope: .strixMade) }
             Button(L("모든 자막 삭제 (외부 자막 파일 포함)…")) { app.requestSubtitleDelete(ids, scope: .all) }
         }
-        Button(L("영상 휴지통으로 이동"), role: .destructive) { library.moveToTrash(ids) }
+        Button(L("영상 휴지통으로 이동"), role: .destructive) { app.requestTrash(ids) }
     }
 }
 

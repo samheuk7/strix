@@ -44,6 +44,8 @@ enum DBError: Error, LocalizedError {
 final class Database: @unchecked Sendable {
     private var handle: OpaquePointer?
     private let lock = NSRecursiveLock()
+    /// 기록하지 못한 오류(디스크가 가득 참 등)를 알립니다. 어느 스레드에서든 불릴 수 있습니다.
+    var onWriteError: (@Sendable (String) -> Void)?
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
     init(path: String) throws {
@@ -74,7 +76,10 @@ final class Database: @unchecked Sendable {
         defer { sqlite3_finalize(stmt) }
         let rc = sqlite3_step(stmt)
         if rc != SQLITE_DONE && rc != SQLITE_ROW {
-            NSLog("Strix SQL error: %@ — %@", String(cString: sqlite3_errmsg(handle)), sql)
+            let message = String(cString: sqlite3_errmsg(handle))
+            NSLog("Strix SQL error: %@ — %@", message, sql)
+            // 중복 값처럼 정상적으로 걸러지는 경우는 알리지 않음
+            if rc != SQLITE_CONSTRAINT { onWriteError?(message) }
         }
         return sqlite3_last_insert_rowid(handle)
     }
@@ -119,7 +124,9 @@ final class Database: @unchecked Sendable {
     private func prepare(_ sql: String, _ args: [SQLConvertible]) -> OpaquePointer? {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK else {
-            NSLog("Strix SQL prepare error: %@ — %@", String(cString: sqlite3_errmsg(handle)), sql)
+            let message = String(cString: sqlite3_errmsg(handle))
+            NSLog("Strix SQL prepare error: %@ — %@", message, sql)
+            onWriteError?(message)
             return nil
         }
         for (i, a) in args.enumerated() {
@@ -132,6 +139,44 @@ final class Database: @unchecked Sendable {
             }
         }
         return stmt
+    }
+
+    // MARK: - Backup
+
+    /// 열려 있는 라이브러리를 멈추지 않고 사본을 만듭니다 (별도 연결로 읽음). 다 쓴 뒤에 이름을 바꾸므로 만들다 만 사본이 남지 않습니다.
+    static func backUp(_ source: String, to target: String) throws {
+        var db: OpaquePointer?
+        defer { sqlite3_close_v2(db) }
+        guard sqlite3_open_v2(source, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK else {
+            throw DBError.sqlite(String(cString: sqlite3_errmsg(db)))
+        }
+        sqlite3_busy_timeout(db, 5000)
+        let part = target + ".part"
+        try? FileManager.default.removeItem(atPath: part)
+        let quoted = part.replacingOccurrences(of: "'", with: "''")
+        guard sqlite3_exec(db, "VACUUM INTO '\(quoted)'", nil, nil, nil) == SQLITE_OK else {
+            let message = String(cString: sqlite3_errmsg(db))
+            try? FileManager.default.removeItem(atPath: part)
+            throw DBError.sqlite(message)
+        }
+        try? FileManager.default.removeItem(atPath: target)
+        try FileManager.default.moveItem(atPath: part, toPath: target)
+    }
+
+    /// 하루에 한 번 `folder`에 사본을 만들고 최근 것만 남깁니다. 오늘 만든 사본이 있으면 아무것도 하지 않습니다.
+    @discardableResult
+    static func dailyBackUp(_ source: String, in folder: String, keep: Int = 5, now: Date = Date()) throws -> Bool {
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.dateFormat = "yyyy-MM-dd"
+        let fm = FileManager.default
+        let target = folder + "/library-\(day.string(from: now)).sqlite"
+        guard fm.fileExists(atPath: source), !fm.fileExists(atPath: target) else { return false }
+        try backUp(source, to: target)
+        let old = try fm.contentsOfDirectory(atPath: folder)
+            .filter { $0.hasPrefix("library-") && $0.hasSuffix(".sqlite") }.sorted().dropLast(keep)
+        for name in old { try? fm.removeItem(atPath: folder + "/" + name) }
+        return true
     }
 
     // MARK: - Schema
@@ -175,5 +220,21 @@ final class Database: @unchecked Sendable {
             PRAGMA user_version = 1;
             """)
         }
+        // trashed_at: 라이브러리에서 뺀 시각. 기록을 바로 지우지 않고 보관해 두었다가 파일이 돌아오면 다시 연결함
+        // edited: 사용자가 직접 고친 자막. 자막을 다시 만들 때 덮어쓰지 않음
+        // 공개 전 개발 버전에서 만든 라이브러리는 버전 번호가 이미 더 높을 수 있으므로, 번호가 아니라 실제 열이 있는지를 봄
+        var changes: [String] = []
+        if !hasColumn("trashed_at", in: "videos") { changes.append("ALTER TABLE videos ADD COLUMN trashed_at REAL;") }
+        if !hasColumn("edited", in: "subtitles") { changes.append("ALTER TABLE subtitles ADD COLUMN edited INTEGER DEFAULT 0;") }
+        if version < 2 { changes.append("PRAGMA user_version = 2;") }
+        guard !changes.isEmpty else { return }
+        do { try exec("BEGIN IMMEDIATE; " + changes.joined(separator: " ") + " COMMIT;") } catch {
+            try? exec("ROLLBACK")
+            throw error
+        }
+    }
+
+    private func hasColumn(_ column: String, in table: String) -> Bool {
+        query("PRAGMA table_info(\(table))").contains { $0.string("name") == column }
     }
 }

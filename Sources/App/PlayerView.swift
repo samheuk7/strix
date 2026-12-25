@@ -224,7 +224,8 @@ struct PlayerContainer: View {
                         videoID: model.video.id,
                         url: url,
                         lang: SubtitleIO.guessLanguage(fromFileName: url.lastPathComponent),
-                        kind: "sidecar"
+                        kind: "sidecar",
+                        pickedByUser: true
                     ) {
                         model.reloadSubtitles()
                         model.primary = sub
@@ -627,7 +628,7 @@ struct SubtitleEditor: View {
                                        secondary: secondaryText(for: cue),
                                        onJump: { model.jump(to: cue) },
                                        onSync: { model.syncSelectedCue(cue) },
-                                       onEdit: { model.cuesDirty = true })
+                                       onEdit: { model.noteEdit(cue.id.uuidString) })
                                     .id(cue.id)
                                     .contextMenu {
                                         if settings.enableTranslation {
@@ -655,6 +656,10 @@ struct SubtitleEditor: View {
                         Button(L("확정")) { model.applyDelay() }.disabled(model.subtitleDelay == 0)
                             .help(L("현재 싱크 보정을 자막 파일 시간에 반영"))
                         Spacer()
+                        Button { model.undoEdit() } label: { Image(systemName: "arrow.uturn.backward") }
+                            .help(L("실행 취소")).accessibilityLabel(L("실행 취소")).disabled(!model.canUndoEdit)
+                        Button { model.restoreOriginal() } label: { Image(systemName: "clock.arrow.circlepath") }
+                            .help(L("원본으로 되돌리기")).accessibilityLabel(L("원본으로 되돌리기")).disabled(!model.canRestoreOriginal)
                         Button(L("저장")) { model.saveCues() }.keyboardShortcut("s", modifiers: .command)
                             .disabled(!model.cuesDirty)
                     }

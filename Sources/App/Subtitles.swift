@@ -15,14 +15,22 @@ enum SubtitleFormat: String, CaseIterable, Identifiable {
     case srt, vtt, smi, ass
     var id: String { rawValue }
     var label: String { rawValue.uppercased() }
+
+    /// 파일 확장자에 맞는 형식 (SAMI는 smi와, SSA는 ass와 같음).
+    init?(fileExtension: String) {
+        switch fileExtension.lowercased() {
+        case "sami": self = .smi
+        case "ssa": self = .ass
+        default: self.init(rawValue: fileExtension.lowercased())
+        }
+    }
 }
 
 enum SubtitleIO {
     // MARK: Reading
 
     static func load(_ url: URL) throws -> [Cue] {
-        let data = try Data(contentsOf: url)
-        let text = decode(data)
+        let text = decode(try Data(contentsOf: url))
         switch url.pathExtension.lowercased() {
         case "smi", "sami": return parseSMI(text)
         case "ass", "ssa": return parseASS(text)
@@ -98,29 +106,7 @@ enum SubtitleIO {
         return cues
     }
 
-    static func parseASS(_ text: String) -> [Cue] {
-        var cues: [Cue] = []
-        var fmt: [String] = []
-        var inEvents = false
-        for raw in text.components(separatedBy: .newlines) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("[") { inEvents = line.lowercased() == "[events]"; continue }
-            guard inEvents else { continue }   // [V4+ Styles] also has a Format: line
-            if line.lowercased().hasPrefix("format:") {
-                fmt = line.dropFirst(7).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
-            } else if line.lowercased().hasPrefix("dialogue:") {
-                let body = line.dropFirst(9)
-                let fields = body.split(separator: ",", maxSplits: max(0, fmt.count - 1), omittingEmptySubsequences: false)
-                guard let si = fmt.firstIndex(of: "start"), let ei = fmt.firstIndex(of: "end"), let ti = fmt.firstIndex(of: "text"),
-                      fields.count > ti, let s = parseTimestamp(fields[si]), let e = parseTimestamp(fields[ei]) else { continue }
-                var t = String(fields[ti])
-                t = t.replacingOccurrences(of: #"\{[^}]*\}"#, with: "", options: .regularExpression)
-                    .replacingOccurrences(of: "\\N", with: "\n").replacingOccurrences(of: "\\n", with: "\n")
-                if !t.isEmpty { cues.append(Cue(start: s, end: e, text: t)) }
-            }
-        }
-        return cues.sorted { $0.start < $1.start }
-    }
+    static func parseASS(_ text: String) -> [Cue] { ASSDocument(text).cues }
 
     static func stripTags(_ s: String) -> String {
         s.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
@@ -182,10 +168,6 @@ enum SubtitleIO {
             Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
             """
-            func assTime(_ t: Double) -> String {
-                let cs = Int((max(0, t) * 100).rounded())
-                return String(format: "%d:%02d:%02d.%02d", cs / 360_000, (cs / 6000) % 60, (cs / 100) % 60, cs % 100)
-            }
             for c in cues {
                 let line: String
                 if content == .bilingual, let t = c.translation, !t.isEmpty {
@@ -193,7 +175,7 @@ enum SubtitleIO {
                 } else {
                     line = text(of: c, content).replacingOccurrences(of: "\n", with: "\\N")
                 }
-                out += "Dialogue: 0,\(assTime(c.start)),\(assTime(c.end)),Default,,0,0,0,,\(line)\n"
+                out += "Dialogue: 0,\(ASSDocument.time(c.start)),\(ASSDocument.time(c.end)),Default,,0,0,0,,\(line)\n"
             }
             return out
         }
@@ -212,15 +194,12 @@ enum SubtitleIO {
     // MARK: Sidecar discovery
 
     /// Finds subtitle files next to a video: "Movie.srt", "Movie.ko.srt", "Movie.eng.smi", …
+    /// Files that belong to another video in the folder ("10.srt" for "1.mp4") are left out.
     static func sidecars(for videoPath: String) -> [URL] {
         let url = URL(fileURLWithPath: videoPath)
         let dir = url.deletingLastPathComponent()
-        let base = url.deletingPathExtension().lastPathComponent.lowercased()
-        guard let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return [] }
-        return items.filter { u in
-            subtitleExtensions.contains(u.pathExtension.lowercased()) &&
-                u.deletingPathExtension().lastPathComponent.lowercased().hasPrefix(base)
-        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return [] }
+        return SidecarIndex(names: names).subtitles(of: url.lastPathComponent).map { dir.appendingPathComponent($0) }
     }
 
     /// Flags that may follow the language in a subtitle file name ("Movie.ko.sdh.srt", "Movie.en.forced.srt").
@@ -234,7 +213,7 @@ enum SubtitleIO {
 
     static func guessLanguage(fromFileName name: String) -> String {
         var parts = (name as NSString).deletingPathExtension.lowercased().split(separator: ".")
-        while parts.count > 2, let tail = parts.last, fileNameFlags.contains(String(tail)) { parts.removeLast() }
+        while parts.count > 2, let tail = parts.last, fileNameFlags.contains(String(tail)) || tail.hasPrefix("strix") { parts.removeLast() }
         guard parts.count > 1, let last = parts.last else { return "" }
         let map: [String: String] = [
             "ko": "ko", "kor": "ko", "kr": "ko",

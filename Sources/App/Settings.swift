@@ -130,6 +130,8 @@ final class AppSettings: ObservableObject {
     @Published var blurThumbnails: Bool { didSet { d.set(blurThumbnails, forKey: "blurThumbnails") } }
     @Published var requireUnlock: Bool { didSet { d.set(requireUnlock, forKey: "requireUnlock") } }
     @Published var pauseOnDeactivate: Bool { didSet { d.set(pauseOnDeactivate, forKey: "pauseOnDeactivate") } }
+    /// 하루에 한 번 GitHub에서 최신 버전 번호를 확인
+    @Published var checkForUpdates: Bool { didSet { d.set(checkForUpdates, forKey: "checkForUpdates") } }
     @Published var hoverPreview: Bool { didSet { d.set(hoverPreview, forKey: "hoverPreview") } }
     @Published var gridSize: Double { didSet { d.set(gridSize, forKey: "gridSize") } }
     @Published var subtitleFontSize: Double { didSet { d.set(subtitleFontSize, forKey: "subtitleFontSize") } }
@@ -188,6 +190,7 @@ final class AppSettings: ObservableObject {
         notifyOnJobComplete = b("notifyOnJobComplete", true)
         autoTranscribeOnAddFolder = b("autoTranscribeOnAddFolder", true)
         autoPlayNext = b("autoPlayNext", true)
+        checkForUpdates = b("checkForUpdates", true)
         preventSleepDuringJobs = b("preventSleepDuringJobs", true)
         // 예전에 저장된 "ollama" 값은 더 이상 없으므로 온디바이스로 돌아갑니다.
         translationProvider = TranslationProvider(rawValue: s("translationProvider", "")) ?? .onDevice
