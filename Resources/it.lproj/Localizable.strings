@@ -345,7 +345,6 @@
 "AI 요약 실패: {1}" = "Riassunto con IA non riuscito: {1}";
 "북마크 추가: {1}" = "Segnalibro aggiunto: {1}";
 "썸네일을 현재 장면으로 변경했습니다" = "Miniatura cambiata con la scena attuale";
-"자막이 없어 실시간 자막을 띄우고, 완성본도 만들고 있습니다" = "Nessun sottotitolo: vengono mostrati quelli in diretta mentre si crea la versione completa";
 "실시간 자막: {1} 번역 + 원어" = "Sottotitoli in diretta: traduzione ({1}) + originale";
 "실시간 자막: {1} 번역" = "Sottotitoli in diretta: traduzione ({1})";
 "실시간 자막: 원어" = "Sottotitoli in diretta: originale";
@@ -358,7 +357,7 @@
 "중복 찾기" = "Cerca duplicati";
 "영상 목록" = "Elenco dei video";
 "실시간 자막 준비 중…" = "Preparazione dei sottotitoli in diretta…";
-"실시간 자막 · 완성본이 나오면 바뀝니다" = "Sottotitoli in diretta · verranno sostituiti quando la versione completa è pronta";
+"실시간 자막" = "Sottotitoli in diretta";
 "자막 만드는 중 · 이 구간은 아직 처리 전입니다" = "Creazione dei sottotitoli · questo segmento non è ancora stato elaborato";
 "자막 만드는 중 · 임시 자막" = "Creazione dei sottotitoli · versione provvisoria";
 "다음 영상 · {1}초 후 자동 재생" = "Prossimo video · riproduzione tra {1} s";
@@ -495,7 +494,6 @@
 "썸네일에 마우스를 올리면 장면 미리보기" = "Anteprima delle scene al passaggio del puntatore sulle miniature";
 "플레이어 · 알림" = "Lettore e notifiche";
 "시리즈 연속 재생 (영상 종료 시 같은 폴더 다음 영상 자동 재생)" = "Riproduzione continua delle serie (alla fine di un video riproduce il successivo della cartella)";
-"자막 없는 영상을 재생하면 자동으로 자막 만들기 (만드는 동안 임시 자막 표시)" = "Crea automaticamente i sottotitoli quando riproduci un video che non li ha (nel frattempo mostra quelli provvisori)";
 "실시간 자막을 {1}로 번역해서 보기 (Apple 기기 내 번역 · macOS 26 이상)" = "Mostra i sottotitoli in diretta tradotti: {1} (traduzione Apple sul dispositivo · macOS 26 o versione successiva)";
 "자막 생성 · 번역 완료 시 macOS 알림 표시 (클릭해 바로 재생)" = "Mostra una notifica di macOS al termine di sottotitoli o traduzione (fai clic per riprodurre)";
 "자막 글자 크기 {1}" = "Dimensione dei sottotitoli: {1}";

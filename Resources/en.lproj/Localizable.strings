@@ -345,7 +345,6 @@
 "AI 요약 실패: {1}" = "AI summary failed: {1}";
 "북마크 추가: {1}" = "Bookmark added: {1}";
 "썸네일을 현재 장면으로 변경했습니다" = "The current scene is now the thumbnail";
-"자막이 없어 실시간 자막을 띄우고, 완성본도 만들고 있습니다" = "No subtitles yet. Showing live captions while the full version is made";
 "실시간 자막: {1} 번역 + 원어" = "Live captions: {1} + original";
 "실시간 자막: {1} 번역" = "Live captions: {1}";
 "실시간 자막: 원어" = "Live captions: original language";
@@ -358,7 +357,7 @@
 "중복 찾기" = "Duplicates";
 "영상 목록" = "Videos";
 "실시간 자막 준비 중…" = "Preparing live captions…";
-"실시간 자막 · 완성본이 나오면 바뀝니다" = "Live captions · replaced when the full version is ready";
+"실시간 자막" = "Live captions";
 "자막 만드는 중 · 이 구간은 아직 처리 전입니다" = "Generating subtitles · this part isn’t ready yet";
 "자막 만드는 중 · 임시 자막" = "Generating subtitles · temporary captions";
 "다음 영상 · {1}초 후 자동 재생" = "Next video · plays in {1} sec";
@@ -495,7 +494,6 @@
 "썸네일에 마우스를 올리면 장면 미리보기" = "Preview scenes when pointing at a thumbnail";
 "플레이어 · 알림" = "Player & Notifications";
 "시리즈 연속 재생 (영상 종료 시 같은 폴더 다음 영상 자동 재생)" = "Play series continuously (plays the next video in the same folder)";
-"자막 없는 영상을 재생하면 자동으로 자막 만들기 (만드는 동안 임시 자막 표시)" = "Generate subtitles automatically when playing a video without them (shows temporary captions meanwhile)";
 "실시간 자막을 {1}로 번역해서 보기 (Apple 기기 내 번역 · macOS 26 이상)" = "Translate live captions ({1}) (Apple on-device translation · macOS 26 or later)";
 "자막 생성 · 번역 완료 시 macOS 알림 표시 (클릭해 바로 재생)" = "Notify when subtitles or translations are done (click to play)";
 "자막 글자 크기 {1}" = "Subtitle text size {1}";

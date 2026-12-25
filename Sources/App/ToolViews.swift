@@ -514,6 +514,26 @@ struct JobRow: View {
                 .help(L("바로 재생"))
                 .buttonStyle(.borderless)
                 .accessibilityLabel(L("바로 재생"))
+                if job.kind != .cutAds {
+                    Menu {
+                        ForEach(SubtitleFormat.allCases) { f in
+                            Button(f.label) {
+                                if let sub = library.finishedSubtitle(of: job, mainLanguage: settings.targetLanguage) {
+                                    library.exportSubtitle(sub, format: f)
+                                } else {
+                                    NSSound.beep()   // the subtitle was deleted in the meantime
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help(L("내보내기"))
+                    .accessibilityLabel(L("내보내기"))
+                }
                 Button {
                     library.revealInFinder([job.videoID])
                 } label: {

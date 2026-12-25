@@ -74,9 +74,7 @@ struct GeneralSettings: View {
             }
             Section(L("플레이어 · 알림")) {
                 Toggle(L("시리즈 연속 재생 (영상 종료 시 같은 폴더 다음 영상 자동 재생)"), isOn: $settings.autoPlayNext)
-                Toggle(L("자막 없는 영상을 재생하면 자동으로 자막 만들기 (만드는 동안 임시 자막 표시)"), isOn: $settings.autoTranscribeOnPlay)
                 Toggle(L("실시간 자막을 \(languageName(settings.liveTarget))로 번역해서 보기 (Apple 기기 내 번역 · macOS 26 이상)"), isOn: $settings.liveTranslateToTarget)
-                    .disabled(!settings.autoTranscribeOnPlay)
                 Toggle(L("자막 생성 · 번역 완료 시 macOS 알림 표시 (클릭해 바로 재생)"), isOn: $settings.notifyOnJobComplete)
                 Slider(value: $settings.subtitleFontSize, in: 16...56, step: 1) { Text(L("자막 글자 크기 \(Int(settings.subtitleFontSize))")) }
                 Picker(L("자막 모양"), selection: $settings.subtitleStyle) {

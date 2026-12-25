@@ -410,18 +410,45 @@ final class LibraryStore: ObservableObject {
         panel.prompt = L("여기에 자막 내보내기")
         panel.message = L("선택한 영상들의 자막 파일을 복사할 폴더를 선택하세요.")
         guard panel.runModal() == .OK, let destDir = panel.url else { return 0 }
-        let fm = FileManager.default
         var exported = 0
         for id in ids {
             for sub in subtitles(for: id) {
                 let src = URL(fileURLWithPath: sub.path)
                 let dst = destDir.appendingPathComponent(src.lastPathComponent)
-                try? fm.removeItem(at: dst)
-                if (try? fm.copyItem(at: src, to: dst)) != nil { exported += 1 }
+                // Read first, then replace: exporting into the video's own folder must not delete the subtitle.
+                guard let data = try? Data(contentsOf: src) else { continue }
+                if (try? data.write(to: dst, options: .atomic)) != nil { exported += 1 }
             }
         }
         if exported > 0 { NSWorkspace.shared.open(destDir) }
         return exported
+    }
+
+    /// Saves one subtitle to a place the user picks, converted to `format`.
+    func exportSubtitle(_ sub: SubtitleFile, format: SubtitleFormat) {
+        let src = URL(fileURLWithPath: sub.path)
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = src.deletingPathExtension().lastPathComponent + ".\(format.rawValue)"
+        panel.directoryURL = src.deletingLastPathComponent()
+        guard panel.runModal() == .OK, let dst = panel.url else { return }
+        do {
+            try SubtitleIO.converted(src, to: format, title: video(sub.videoID)?.title ?? "").write(to: dst, options: .atomic)
+            NSWorkspace.shared.activateFileViewerSelecting([dst])
+        } catch {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = L("자막 저장 실패: \(error.localizedDescription)")
+            alert.runModal()
+        }
+    }
+
+    /// The subtitle a finished job made: the translation (main language first), otherwise the original.
+    func finishedSubtitle(of job: Job, mainLanguage: String) -> SubtitleFile? {
+        let all = subtitles(for: job.videoID).filter { $0.kind == "translated" || $0.kind == "generated" }
+        let made = all.filter { $0.created >= (job.startedAt ?? 0) }
+        let list = made.isEmpty ? all : made
+        let translated = list.filter { $0.kind == "translated" }
+        return translated.last { $0.lang == mainLanguage } ?? translated.last ?? list.last
     }
 
     /// Returns the next chronological/naturally-sorted video in the same folder for Auto-Next episode playback.

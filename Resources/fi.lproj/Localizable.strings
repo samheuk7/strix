@@ -345,7 +345,6 @@
 "AI 요약 실패: {1}" = "Tekoälytiivistelmän luominen epäonnistui: {1}";
 "북마크 추가: {1}" = "Kirjanmerkki lisätty: {1}";
 "썸네일을 현재 장면으로 변경했습니다" = "Miniatyyri vaihdettu nykyiseen kohtaukseen";
-"자막이 없어 실시간 자막을 띄우고, 완성본도 만들고 있습니다" = "Ei tekstityksiä: live-tekstitys näytetään samalla, kun täysi versio luodaan";
 "실시간 자막: {1} 번역 + 원어" = "Live-tekstitys: käännös ({1}) + alkuperäinen";
 "실시간 자막: {1} 번역" = "Live-tekstitys: käännös ({1})";
 "실시간 자막: 원어" = "Live-tekstitys: alkuperäinen";
@@ -358,7 +357,7 @@
 "중복 찾기" = "Etsi kaksoiskappaleet";
 "영상 목록" = "Videoluettelo";
 "실시간 자막 준비 중…" = "Valmistellaan live-tekstitystä…";
-"실시간 자막 · 완성본이 나오면 바뀝니다" = "Live-tekstitys · korvataan, kun täysi versio on valmis";
+"실시간 자막" = "Live-tekstitys";
 "자막 만드는 중 · 이 구간은 아직 처리 전입니다" = "Luodaan tekstityksiä · tätä osuutta ei ole vielä käsitelty";
 "자막 만드는 중 · 임시 자막" = "Luodaan tekstityksiä · alustavat tekstitykset";
 "다음 영상 · {1}초 후 자동 재생" = "Seuraava video · toisto alkaa {1} s kuluttua";
@@ -495,7 +494,6 @@
 "썸네일에 마우스를 올리면 장면 미리보기" = "Esikatsele kohtauksia, kun osoitin on miniatyyrin päällä";
 "플레이어 · 알림" = "Soitin ja ilmoitukset";
 "시리즈 연속 재생 (영상 종료 시 같은 폴더 다음 영상 자동 재생)" = "Toista sarjoja peräkkäin (videon päätyttyä toistetaan saman kansion seuraava)";
-"자막 없는 영상을 재생하면 자동으로 자막 만들기 (만드는 동안 임시 자막 표시)" = "Luo tekstitykset automaattisesti toistettaessa videota, jossa niitä ei ole (näytä sillä välin alustavat)";
 "실시간 자막을 {1}로 번역해서 보기 (Apple 기기 내 번역 · macOS 26 이상)" = "Näytä live-tekstitys käännettynä: {1} (Applen käännös laitteella · macOS 26 tai uudempi)";
 "자막 생성 · 번역 완료 시 macOS 알림 표시 (클릭해 바로 재생)" = "Näytä macOS-ilmoitus, kun tekstitykset tai käännös ovat valmiit (toista osoittamalla)";
 "자막 글자 크기 {1}" = "Tekstityksen koko: {1}";

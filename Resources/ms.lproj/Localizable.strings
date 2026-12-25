@@ -345,7 +345,6 @@
 "AI 요약 실패: {1}" = "Gagal mencipta ringkasan AI: {1}";
 "북마크 추가: {1}" = "Penanda buku ditambah: {1}";
 "썸네일을 현재 장면으로 변경했습니다" = "Imej kecil ditukar kepada babak semasa";
-"자막이 없어 실시간 자막을 띄우고, 완성본도 만들고 있습니다" = "Tiada sari kata: sari kata langsung dipaparkan sementara versi penuh dicipta";
 "실시간 자막: {1} 번역 + 원어" = "Sari kata langsung: terjemahan ({1}) + asal";
 "실시간 자막: {1} 번역" = "Sari kata langsung: terjemahan ({1})";
 "실시간 자막: 원어" = "Sari kata langsung: asal";
@@ -358,7 +357,7 @@
 "중복 찾기" = "Cari Pendua";
 "영상 목록" = "Senarai Video";
 "실시간 자막 준비 중…" = "Menyediakan sari kata langsung…";
-"실시간 자막 · 완성본이 나오면 바뀝니다" = "Sari kata langsung · akan diganti apabila versi penuh siap";
+"실시간 자막" = "Sari kata langsung";
 "자막 만드는 중 · 이 구간은 아직 처리 전입니다" = "Mencipta sari kata · bahagian ini belum diproses";
 "자막 만드는 중 · 임시 자막" = "Mencipta sari kata · sari kata sementara";
 "다음 영상 · {1}초 후 자동 재생" = "Video seterusnya · dimainkan dalam {1} s";
@@ -495,7 +494,6 @@
 "썸네일에 마우스를 올리면 장면 미리보기" = "Pratonton babak apabila penuding berada di atas imej kecil";
 "플레이어 · 알림" = "Pemain dan pemberitahuan";
 "시리즈 연속 재생 (영상 종료 시 같은 폴더 다음 영상 자동 재생)" = "Mainkan siri berturut-turut (selepas video tamat, mainkan yang seterusnya dalam folder yang sama)";
-"자막 없는 영상을 재생하면 자동으로 자막 만들기 (만드는 동안 임시 자막 표시)" = "Cipta sari kata secara automatik semasa memainkan video tanpa sari kata (paparkan sari kata sementara dalam tempoh itu)";
 "실시간 자막을 {1}로 번역해서 보기 (Apple 기기 내 번역 · macOS 26 이상)" = "Paparkan sari kata langsung dalam terjemahan: {1} (terjemahan Apple pada peranti · macOS 26 atau lebih baharu)";
 "자막 생성 · 번역 완료 시 macOS 알림 표시 (클릭해 바로 재생)" = "Tunjukkan pemberitahuan macOS apabila sari kata atau terjemahan siap (klik untuk main)";
 "자막 글자 크기 {1}" = "Saiz sari kata: {1}";

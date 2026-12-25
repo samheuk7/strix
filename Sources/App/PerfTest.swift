@@ -43,7 +43,7 @@ enum PerfTest {
             return finish(app, wasPaused: wasPaused)
         }
 
-        // 1) 실행 직후 30초: 라이브러리 읽기, 실시간 자막 모델 미리 불러오기(3초 뒤)가 들어 있음
+        // 1) 실행 직후 30초: 라이브러리 읽기가 들어 있음
         await phase("1. 실행 직후 (0~30초)", settle: 0, measure: max(1, 30 - Date().timeIntervalSince(launched)))
         // 2) 아무것도 안 할 때
         await phase("2. 라이브러리 대기", settle: 0, measure: 30)

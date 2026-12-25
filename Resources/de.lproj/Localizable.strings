@@ -345,7 +345,6 @@
 "AI 요약 실패: {1}" = "KI-Zusammenfassung fehlgeschlagen: {1}";
 "북마크 추가: {1}" = "Lesezeichen hinzugefügt: {1}";
 "썸네일을 현재 장면으로 변경했습니다" = "Miniatur auf die aktuelle Szene geändert";
-"자막이 없어 실시간 자막을 띄우고, 완성본도 만들고 있습니다" = "Keine Untertitel: Live-Untertitel werden angezeigt, während die vollständige Fassung entsteht";
 "실시간 자막: {1} 번역 + 원어" = "Live-Untertitel: Übersetzung ({1}) + Original";
 "실시간 자막: {1} 번역" = "Live-Untertitel: Übersetzung ({1})";
 "실시간 자막: 원어" = "Live-Untertitel: Original";
@@ -358,7 +357,7 @@
 "중복 찾기" = "Duplikate suchen";
 "영상 목록" = "Videoliste";
 "실시간 자막 준비 중…" = "Live-Untertitel werden vorbereitet …";
-"실시간 자막 · 완성본이 나오면 바뀝니다" = "Live-Untertitel · werden ersetzt, sobald die vollständige Fassung fertig ist";
+"실시간 자막" = "Live-Untertitel";
 "자막 만드는 중 · 이 구간은 아직 처리 전입니다" = "Untertitel werden erstellt · dieser Abschnitt ist noch nicht verarbeitet";
 "자막 만드는 중 · 임시 자막" = "Untertitel werden erstellt · vorläufige Untertitel";
 "다음 영상 · {1}초 후 자동 재생" = "Nächstes Video · Wiedergabe in {1} Sek.";
@@ -495,7 +494,6 @@
 "썸네일에 마우스를 올리면 장면 미리보기" = "Szenenvorschau beim Darüberfahren über Miniaturen";
 "플레이어 · 알림" = "Player und Mitteilungen";
 "시리즈 연속 재생 (영상 종료 시 같은 폴더 다음 영상 자동 재생)" = "Serien fortlaufend wiedergeben (am Ende eines Videos das nächste im selben Ordner)";
-"자막 없는 영상을 재생하면 자동으로 자막 만들기 (만드는 동안 임시 자막 표시)" = "Bei Wiedergabe von Videos ohne Untertitel automatisch welche erstellen (währenddessen vorläufige anzeigen)";
 "실시간 자막을 {1}로 번역해서 보기 (Apple 기기 내 번역 · macOS 26 이상)" = "Live-Untertitel übersetzt anzeigen: {1} (Apple-Übersetzung auf dem Gerät · macOS 26 oder neuer)";
 "자막 생성 · 번역 완료 시 macOS 알림 표시 (클릭해 바로 재생)" = "macOS-Mitteilung nach Abschluss von Untertiteln oder Übersetzung anzeigen (Klick startet die Wiedergabe)";
 "자막 글자 크기 {1}" = "Schriftgröße der Untertitel: {1}";

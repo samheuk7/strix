@@ -345,7 +345,6 @@
 "AI 요약 실패: {1}" = "Gagal membuat ringkasan AI: {1}";
 "북마크 추가: {1}" = "Penanda ditambahkan: {1}";
 "썸네일을 현재 장면으로 변경했습니다" = "Gambar mini diganti dengan adegan saat ini";
-"자막이 없어 실시간 자막을 띄우고, 완성본도 만들고 있습니다" = "Tidak ada subtitle: subtitle langsung ditampilkan sementara versi lengkap dibuat";
 "실시간 자막: {1} 번역 + 원어" = "Subtitle langsung: terjemahan ({1}) + asli";
 "실시간 자막: {1} 번역" = "Subtitle langsung: terjemahan ({1})";
 "실시간 자막: 원어" = "Subtitle langsung: asli";
@@ -358,7 +357,7 @@
 "중복 찾기" = "Cari Duplikat";
 "영상 목록" = "Daftar Video";
 "실시간 자막 준비 중…" = "Menyiapkan subtitle langsung…";
-"실시간 자막 · 완성본이 나오면 바뀝니다" = "Subtitle langsung · akan diganti setelah versi lengkap selesai";
+"실시간 자막" = "Subtitle langsung";
 "자막 만드는 중 · 이 구간은 아직 처리 전입니다" = "Membuat subtitle · bagian ini belum diproses";
 "자막 만드는 중 · 임시 자막" = "Membuat subtitle · subtitle sementara";
 "다음 영상 · {1}초 후 자동 재생" = "Video berikutnya · diputar dalam {1} dtk";
@@ -495,7 +494,6 @@
 "썸네일에 마우스를 올리면 장면 미리보기" = "Pratinjau adegan saat penunjuk berada di atas gambar mini";
 "플레이어 · 알림" = "Pemutar dan pemberitahuan";
 "시리즈 연속 재생 (영상 종료 시 같은 폴더 다음 영상 자동 재생)" = "Putar seri berturut-turut (setelah video selesai, putar video berikutnya di folder yang sama)";
-"자막 없는 영상을 재생하면 자동으로 자막 만들기 (만드는 동안 임시 자막 표시)" = "Buat subtitle otomatis saat memutar video tanpa subtitle (tampilkan subtitle sementara selama proses)";
 "실시간 자막을 {1}로 번역해서 보기 (Apple 기기 내 번역 · macOS 26 이상)" = "Tampilkan subtitle langsung dalam terjemahan: {1} (terjemahan Apple di perangkat · macOS 26 atau lebih baru)";
 "자막 생성 · 번역 완료 시 macOS 알림 표시 (클릭해 바로 재생)" = "Tampilkan pemberitahuan macOS saat subtitle atau terjemahan selesai (klik untuk memutar)";
 "자막 글자 크기 {1}" = "Ukuran subtitle: {1}";

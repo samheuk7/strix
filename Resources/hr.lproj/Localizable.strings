@@ -345,7 +345,6 @@
 "AI 요약 실패: {1}" = "AI sažetak nije moguće izraditi: {1}";
 "북마크 추가: {1}" = "Knjižna oznaka je dodana: {1}";
 "썸네일을 현재 장면으로 변경했습니다" = "Minijatura je promijenjena u trenutačni prizor";
-"자막이 없어 실시간 자막을 띄우고, 완성본도 만들고 있습니다" = "Bez titlova: prikazuju se titlovi uživo dok se izrađuje potpuna verzija";
 "실시간 자막: {1} 번역 + 원어" = "Titlovi uživo: prijevod ({1}) + izvornik";
 "실시간 자막: {1} 번역" = "Titlovi uživo: prijevod ({1})";
 "실시간 자막: 원어" = "Titlovi uživo: izvornik";
@@ -358,7 +357,7 @@
 "중복 찾기" = "Pronađi duplikate";
 "영상 목록" = "Popis videozapisa";
 "실시간 자막 준비 중…" = "Priprema titlova uživo…";
-"실시간 자막 · 완성본이 나오면 바뀝니다" = "Titlovi uživo · zamijenit će se kad potpuna verzija bude gotova";
+"실시간 자막" = "Titlovi uživo";
 "자막 만드는 중 · 이 구간은 아직 처리 전입니다" = "Izrada titlova · ovaj dio još nije obrađen";
 "자막 만드는 중 · 임시 자막" = "Izrada titlova · privremeni titlovi";
 "다음 영상 · {1}초 후 자동 재생" = "Sljedeći video · reprodukcija za {1} s";
@@ -495,7 +494,6 @@
 "썸네일에 마우스를 올리면 장면 미리보기" = "Prikaži pretpregled prizora kad se pokazivač postavi na minijaturu";
 "플레이어 · 알림" = "Reproduktor i obavijesti";
 "시리즈 연속 재생 (영상 종료 시 같은 폴더 다음 영상 자동 재생)" = "Reproduciraj serijale redom (nakon videa reproduciraj sljedeći iz iste mape)";
-"자막 없는 영상을 재생하면 자동으로 자막 만들기 (만드는 동안 임시 자막 표시)" = "Pri reprodukciji videa bez titlova automatski ih izradi (dotad prikaži privremene)";
 "실시간 자막을 {1}로 번역해서 보기 (Apple 기기 내 번역 · macOS 26 이상)" = "Prikaži titlove uživo u prijevodu: {1} (Apple prijevod na uređaju · macOS 26 ili noviji)";
 "자막 생성 · 번역 완료 시 macOS 알림 표시 (클릭해 바로 재생)" = "Prikaži macOS obavijest kad su titlovi ili prijevod gotovi (kliknite za reprodukciju)";
 "자막 글자 크기 {1}" = "Veličina titlova: {1}";

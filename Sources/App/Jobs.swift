@@ -36,7 +36,9 @@ final class JobQueue: ObservableObject {
     private var postID: UUID?
     private let postFlag = SharedFlag()
     private var stage2Queue: [Stage2Handoff] = []
-    private var activeStage2: Stage2Handoff?
+    var activeStage2: Stage2Handoff?
+    /// Quitting: cancelled tasks must not touch files or the saved job list anymore.
+    private(set) var isShuttingDown = false
 
     // Background audio+VAD prefetch for the next queued Whisper job
     private var prefetchTask: Task<Void, Never>?
@@ -51,7 +53,8 @@ final class JobQueue: ObservableObject {
     private var realtimeVideos: Set<Int64> = []
 
     /// Playing videos whose subtitle job may keep running during playback.
-    private var exemptVideoIDs: Set<Int64> { Set(playingVideos.values).subtracting(realtimeVideos) }
+    private var exemptVideoIDs: Set<Int64> { viewedVideoIDs.subtracting(realtimeVideos) }
+    private var viewedVideoIDs: Set<Int64> { Set(playingVideos.values) }
 
     func setRealtimeCaptioning(_ videoID: Int64, _ on: Bool) {
         if on { realtimeVideos.insert(videoID) } else { realtimeVideos.remove(videoID) }
@@ -126,8 +129,11 @@ final class JobQueue: ObservableObject {
     private func shouldPause(jobID: UUID?) -> Bool {
         if userPaused { return true }
         // Real-time captions need the CPU: the playing video's own job waits, whatever the setting says.
+        // Its translation is the last, light step before the finished subtitle replaces the captions: it goes on.
+        if let jobID, jobID == postID, let job = jobs.first(where: { $0.id == jobID }),
+           job.kind != .cutAds, viewedVideoIDs.contains(job.videoID) { return false }
         if let jobID, let job = jobs.first(where: { $0.id == jobID }),
-           realtimeVideos.contains(job.videoID), Set(playingVideos.values).contains(job.videoID) { return true }
+           realtimeVideos.contains(job.videoID), viewedVideoIDs.contains(job.videoID) { return true }
         guard settings.pauseJobsWhilePlaying, playingCount > 0 else { return false }
         if let jobID, let job = jobs.first(where: { $0.id == jobID }),
            exemptVideoIDs.contains(job.videoID) { return false }
@@ -147,31 +153,19 @@ final class JobQueue: ObservableObject {
                 jobs[i].state = pause ? .paused : .running
             }
         }
-        if anyResumed || !isPaused || !exemptVideoIDs.isEmpty { pump() }
-    }
-
-    /// The video's subtitle job goes first and starts now (a viewer opened it with no subtitle).
-    func transcribeNowForPlayback(_ videoID: Int64, translate: Bool = false) {
-        if let running = jobs.first(where: { $0.videoID == videoID && $0.state.isActive }),
-           case .transcribe = running.kind {
-            if running.state == .queued { moveToFront(running.id) }
-        } else {
-            // Queue without starting, so another video's job doesn't grab the free lane first.
-            enqueueTranscribe([videoID], translateAfter: translate ? true : nil, startNow: false)
-            if let queued = jobs.last(where: { $0.videoID == videoID && $0.state == .queued }) { moveToFront(queued.id) }
-        }
-        pump()
+        if anyResumed || !isPaused || !viewedVideoIDs.isEmpty { pump() }
     }
 
     // MARK: Enqueue
 
-    func enqueueTranscribe(_ ids: [Int64], translateAfter: Bool? = nil, startNow: Bool = true) {
+    func enqueueTranscribe(_ ids: [Int64], translateAfter: Bool? = nil) {
         let t = settings.enableTranslation && (translateAfter ?? settings.autoTranslateAfterTranscribe)
         let engineLabel = L("음성 인식 · \(settings.whisperGPUMode.displayLabel)")
         let badge = t ? "\(engineLabel) → \(settings.translationProvider.shortBadge) (\(settings.targetLanguagesLabel))" : engineLabel
         for id in ids {
             guard let v = library.video(id) else { continue }
             if jobs.contains(where: { $0.videoID == id && $0.state.isActive && $0.kind == .transcribe(translateAfter: t) }) { continue }
+            if t, jobs.contains(where: { $0.videoID == id && isWaitingDraft($0) }) { continue }
             jobs.append(Job(
                 videoID: id,
                 title: v.title,
@@ -181,7 +175,30 @@ final class JobQueue: ObservableObject {
             ))
         }
         persist()
-        if startNow { pump() }
+        pump()
+    }
+
+    /// Speech already recognized, translation still to do (a job restored after quitting).
+    private func isWaitingDraft(_ job: Job) -> Bool {
+        guard job.state.isActive, case .translate(let path, _) = job.kind else { return false }
+        return SubtitleDraft(path: path, root: AppPaths.pendingSubtitles) != nil
+    }
+
+    /// Cancels jobs. One whose speech was already recognized still gets its original saved as a normal subtitle.
+    private func markCancelled(_ ids: Set<UUID>) {
+        var drafts: [(UUID, String, String)] = []
+        for h in stage2Queue where ids.contains(h.jobID) { drafts.append((h.jobID, h.sourcePath, h.sourceLang)) }
+        for job in jobs where ids.contains(job.id) && job.id != postID && isWaitingDraft(job) {
+            if case .translate(let path, let lang) = job.kind { drafts.append((job.id, path, lang)) }
+        }
+        stage2Queue.removeAll { ids.contains($0.jobID) }
+        for i in jobs.indices where ids.contains(jobs[i].id) {
+            jobs[i].state = .cancelled
+            jobs[i].message = ""
+            jobs[i].eta = nil
+        }
+        // Last: showing the original in an open player can start the next jobs right away.
+        for (id, path, lang) in drafts { keepOriginal(jobID: id, draftPath: path, lang: lang) }
     }
 
     func enqueueTranslate(_ sub: SubtitleFile) {
@@ -217,19 +234,16 @@ final class JobQueue: ObservableObject {
     }
 
     func cancel(_ id: UUID) {
-        guard let i = jobs.firstIndex(where: { $0.id == id }) else { return }
+        guard jobs.contains(where: { $0.id == id }) else { return }
         if let lane = whisperLanes[id] {
             if lane.flag.value { signalProcess(lane.flag.pid, pause: false) }
             lane.task.cancel()
         }
         if postID == id {
             if postFlag.value { signalProcess(postFlag.pid, pause: false) }
-            postTask?.cancel()
+            postTask?.cancel()   // the translation stage saves the original itself
         }
-        stage2Queue.removeAll { $0.jobID == id }
-        jobs[i].state = .cancelled
-        jobs[i].message = ""
-        jobs[i].eta = nil
+        markCancelled([id])
         persist()
         pump()
     }
@@ -254,15 +268,10 @@ final class JobQueue: ObservableObject {
     }
 
     func cancelAllQueued() {
-        var changed = false
-        for i in jobs.indices where jobs[i].state == .queued {
-            jobs[i].state = .cancelled
-            jobs[i].message = ""
-            jobs[i].eta = nil
-            changed = true
-        }
-        stage2Queue.removeAll()
-        if changed { persist(); updateDualLaneState() }
+        // Jobs waiting for their translation are "running" but nothing works on them yet.
+        let ids = Set(jobs.filter { $0.state == .queued }.map(\.id) + stage2Queue.map(\.jobID))
+        markCancelled(ids)
+        if !ids.isEmpty { persist(); updateDualLaneState() }
     }
 
     func moveToFront(_ id: UUID) {
@@ -289,6 +298,7 @@ final class JobQueue: ObservableObject {
         for lane in whisperLanes.values { lane.task.cancel() }
         postTask?.cancel()
         persist()
+        isShuttingDown = true
     }
 
     func cancelPendingSleep() {
@@ -351,18 +361,20 @@ final class JobQueue: ObservableObject {
         // While a video plays with "pause jobs while playing", only that video's subtitle job may start.
         let onlyPlaying = isPaused
         let playingIDs = exemptVideoIDs
-        if onlyPlaying && playingIDs.isEmpty { return }
+        let viewedIDs = viewedVideoIDs
+        if onlyPlaying && viewedIDs.isEmpty { return }
         let dualLane = settings.hardwareProfile.enableDualLanePipeline
 
         // Lane 2 (Post-processing: Stage-2 translation handoffs, standalone translations, AdCut)
-        if !onlyPlaying && postTask == nil && (dualLane || whisperLanes.isEmpty) {
-            if !stage2Queue.isEmpty {
-                let handoff = stage2Queue.removeFirst()
-                startStage2(handoff)
+        // While a video plays, only its own translation may start.
+        if postTask == nil && (dualLane || whisperLanes.isEmpty) {
+            if let next = stage2Queue.firstIndex(where: { !onlyPlaying || viewedIDs.contains($0.video.id) }) {
+                startStage2(stage2Queue.remove(at: next))
             } else if let idx = jobs.firstIndex(where: { j in
                 guard j.state == .queued else { return false }
                 switch j.kind {
-                case .translate, .cutAds: return true
+                case .translate: return !onlyPlaying || viewedIDs.contains(j.videoID)
+                case .cutAds: return !onlyPlaying
                 case .transcribe: return false
                 }
             }) {
@@ -410,13 +422,11 @@ final class JobQueue: ObservableObject {
         flag.value = userPaused || (isPaused && !exemptVideoIDs.contains(job.videoID))
         let task = Task { [weak self] in
             guard let self else { return }
-            var handedOff = false
             do {
                 guard let video = self.library.video(job.videoID) else {
                     throw ProcessError.failed(L("라이브러리에서 영상을 찾을 수 없습니다"))
                 }
                 if let handoff = try await self.runTranscribeStage1(job, video, translateAfter: translateAfter, flag: flag) {
-                    handedOff = true
                     self.stage2Queue.append(handoff)
                     self.update(job.id) {
                         $0.progress = max($0.progress, 0.78)
@@ -444,7 +454,7 @@ final class JobQueue: ObservableObject {
             }
             flag.pid = 0
             self.whisperLanes[job.id] = nil
-            if !handedOff { self.persist() }
+            self.persist()   // also after a handoff: from here on only the translation has to resume
             self.pump()
         }
         whisperLanes[job.id] = WhisperLane(task: task, flag: flag)
@@ -454,6 +464,7 @@ final class JobQueue: ObservableObject {
     private func startStage2(_ handoff: Stage2Handoff) {
         postID = handoff.jobID
         activeStage2 = handoff
+        postFlag.value = shouldPause(jobID: handoff.jobID)
         update(handoff.jobID) { $0.state = .running }
         postTask = Task { [weak self] in
             guard let self else { return }
@@ -506,6 +517,7 @@ final class JobQueue: ObservableObject {
         jobs[index].message = L("준비 중")
         jobs[index].startedAt = Date().timeIntervalSince1970
         postID = job.id
+        postFlag.value = shouldPause(jobID: job.id)
         postTask = Task { [weak self] in
             guard let self else { return }
             do {
@@ -605,6 +617,7 @@ final class JobQueue: ObservableObject {
     }
 
     private func persist() {
+        guard !isShuttingDown else { return }
         var stage2ByID: [UUID: Stage2Handoff] = [:]
         for h in stage2Queue { stage2ByID[h.jobID] = h }
         if let h = activeStage2 { stage2ByID[h.jobID] = h }

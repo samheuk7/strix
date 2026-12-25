@@ -199,6 +199,12 @@ enum SubtitleIO {
         }
     }
 
+    /// Contents of a subtitle file in another format (the same format is kept as it is, styles included).
+    static func converted(_ url: URL, to format: SubtitleFormat, title: String = "") throws -> Data {
+        if url.pathExtension.lowercased() == format.rawValue { return try Data(contentsOf: url) }
+        return Data(render(try load(url), format: format, content: .original, title: title).utf8)
+    }
+
     static func escapeHTML(_ s: String) -> String {
         s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
     }

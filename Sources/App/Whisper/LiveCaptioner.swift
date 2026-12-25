@@ -19,8 +19,6 @@ final class LiveCaptioner {
     private var playhead = 0.0
     private var covered: [LiveSubtitle.Span] = []
     private var language: String
-    /// Captions are shown translated into the target language (e.g. Korean) right now.
-    private(set) var isTranslating = false
     private var translationSource = ""
     private var translationSession: AnyObject?
     private var pendingLanguage: String?
@@ -28,15 +26,13 @@ final class LiveCaptioner {
     /// Recognized lines so far (with those loaded from the cache), saved after every piece.
     private var made: [Cue] = []
     private let cacheVariant: String
-    /// Prefetch mode: stop once this point is covered (nil = follow the playhead until stopped).
-    private var stopAt: Double?
 
     /// The spoken language in use ("auto" while not decided yet).
     var spokenLanguage: String { language }
     /// The user picked the language for this video: never guessed or changed.
     private var languageFixed = false
 
-    init(video: Video, settings: AppSettings, cached: LiveCueCache.Entry? = nil, prefetchSeconds: Double? = nil,
+    init(video: Video, settings: AppSettings, cached: LiveCueCache.Entry? = nil,
          onCue: @escaping (Cue) -> Void, onProblem: @escaping (String) -> Void) {
         self.video = video
         self.settings = settings
@@ -50,7 +46,6 @@ final class LiveCaptioner {
             made = cached.cues
             if language == "auto", let lang = cached.language, !lang.isEmpty { language = lang }
         }
-        if let prefetchSeconds { stopAt = -prefetchSeconds }   // made absolute at the first update
         if let forced = Self.forcedLanguage(videoID: video.id) {
             language = forced
             languageFixed = true
@@ -87,10 +82,9 @@ final class LiveCaptioner {
         let jumped = abs(playhead - self.playhead) > 4
         self.playhead = playhead
         self.playing = playing
-        if let s = stopAt, s < 0 { stopAt = playhead - s }
         // A seek to a part not done yet: drop the piece being recognized for the old spot and start here now,
         // instead of finishing it first (it would only come back after the new spot is already playing).
-        if jumped, loop != nil, stopAt == nil, !covers(playhead) {
+        if jumped, loop != nil, !covers(playhead) {
             LiveLog.write(String(format: "seek → %.1f: restart", playhead))
             loop?.cancel()
             loop = nil
@@ -120,7 +114,6 @@ final class LiveCaptioner {
         if translationSource != source {
             translationSource = source
             translationSession = nil
-            isTranslating = false
             let availability = LanguageAvailability()
             let supported = await availability.supportedLanguages
             let from = OnDeviceTranslationHelper.resolveLocaleLanguage(for: source, in: supported)
@@ -153,7 +146,6 @@ final class LiveCaptioner {
                     out[i].text += "\n" + SubtitleText.flatten(SoundTags.strip(cues[i].text))
                 }
             }
-            isTranslating = true
         } catch {
             onProblem(L("실시간 번역 실패: \(error.localizedDescription). 원문으로 보여 줍니다."))
             translationSession = nil
@@ -213,14 +205,9 @@ final class LiveCaptioner {
             _ = await translate([], from: language, to: targetLanguage)
         }
 
-        LiveLog.write("start \(video.title) mode=\(stopAt == nil ? "player" : "prefetch") backend=\(backend.kind) "
+        LiveLog.write("start \(video.title) backend=\(backend.kind) "
                       + "model=\(model.url.lastPathComponent) threads=\(threads) gpu=\(tuning.useGPU) cached=\(covered.count)")
         while !Task.isCancelled {
-            if let stop = stopAt, stop >= 0 {
-                let next = LiveSubtitle.nextPiece(playhead: playhead, covered: covered, duration: video.duration,
-                                                  firstLength: tuning.firstLength)
-                if next == nil || next!.start >= stop { break }   // prefetch done
-            }
             // A line that comes back a moment late still shows for the rest of its time, so start a little
             // short of the full processing time rather than leave a gap.
             let lead = playing ? max(0, expectedSeconds(for: tuning.firstLength) - 0.8) : 0
@@ -450,72 +437,6 @@ final class LiveCaptioner {
             if let m = candidates.first(where: { $0.quant == .q5_1 || $0.quant == .q5_0 }) ?? candidates.first { return m }
         }
         return nil
-    }
-}
-
-extension LiveCaptioner {
-    /// Loads the real-time caption model in the background (app launch, a video selected), so the first
-    /// piece after pressing play doesn't wait for it. Kept for 5 minutes when unused.
-    static func prewarm(settings: AppSettings) {
-        guard Tools.libwhisper != nil, settings.autoTranscribeOnPlay else { return }
-        let lang = settings.sourceLanguage == "auto" ? "" : settings.sourceLanguage
-        guard let model = model(families: tuning.families, language: lang)
-                ?? WhisperCatalog.pick(preset: .fast, language: lang, profile: settings.hardwareProfile) else { return }
-        let gpu = tuning.useGPU
-        Task.detached(priority: .utility) {
-            await WhisperSession.live.setIdleEvict(seconds: 300)
-            await WhisperSession.live.prewarm(modelPath: model.url.path, useGPU: gpu)
-        }
-    }
-}
-
-/// Starts real-time captions for the video selected in the library before it is played, so its first
-/// lines are ready (cached on disk) the moment playback starts. Also loads the live model early.
-@MainActor
-final class LivePrefetcher {
-    static let shared = LivePrefetcher()
-    private var captioner: LiveCaptioner?
-    private var videoID: Int64?
-    private var pending: Task<Void, Never>?
-
-    /// Seconds recognized ahead of where playback will start.
-    static let seconds = 14.0
-
-    func selectionChanged(_ ids: Set<Int64>, library: LibraryStore, settings: AppSettings, playing: Bool) {
-        pending?.cancel()
-        guard !playing, settings.autoTranscribeOnPlay, ids.count == 1, let id = ids.first, id != videoID else {
-            if ids.count != 1 || playing { cancel() }
-            return
-        }
-        pending = Task { [weak self] in
-            // A short pause, so scrolling through the list doesn't start work for every row.
-            try? await Task.sleep(nanoseconds: 350_000_000)
-            guard !Task.isCancelled, let self, let video = library.video(id) else { return }
-            self.start(video, library: library, settings: settings)
-        }
-    }
-
-    private func start(_ video: Video, library: LibraryStore, settings: AppSettings) {
-        cancel()
-        guard !video.missing, !video.hasSubtitles, video.duration > 0,
-              library.subtitles(for: video.id).isEmpty else { return }
-        LiveCaptioner.prewarm(settings: settings)
-        let resume = PlayerModel.startPosition(for: video)
-        let cached = LiveCueCache.load(video, variant: LiveCueCache.variant(settings))
-        if let cached, LiveSubtitle.isCovered(resume + 1, by: cached.spans) { return }
-        let c = LiveCaptioner(video: video, settings: settings, cached: cached, prefetchSeconds: Self.seconds,
-                              onCue: { _ in }, onProblem: { _ in })
-        captioner = c
-        videoID = video.id
-        c.update(playhead: resume, playing: false)
-    }
-
-    /// The player takes over (it continues from the cache), or the selection moved on.
-    func cancel() {
-        pending?.cancel()
-        captioner?.stop()
-        captioner = nil
-        videoID = nil
     }
 }
 

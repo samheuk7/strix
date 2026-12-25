@@ -345,7 +345,6 @@
 "AI 요약 실패: {1}" = "Zhrnutie AI sa nepodarilo vytvoriť: {1}";
 "북마크 추가: {1}" = "Záložka pridaná: {1}";
 "썸네일을 현재 장면으로 변경했습니다" = "Miniatúra zmenená na aktuálnu scénu";
-"자막이 없어 실시간 자막을 띄우고, 완성본도 만들고 있습니다" = "Bez titulkov: zobrazujú sa živé titulky, kým sa vytvára úplná verzia";
 "실시간 자막: {1} 번역 + 원어" = "Živé titulky: preklad ({1}) + originál";
 "실시간 자막: {1} 번역" = "Živé titulky: preklad ({1})";
 "실시간 자막: 원어" = "Živé titulky: originál";
@@ -358,7 +357,7 @@
 "중복 찾기" = "Nájsť duplikáty";
 "영상 목록" = "Zoznam videí";
 "실시간 자막 준비 중…" = "Pripravujú sa živé titulky…";
-"실시간 자막 · 완성본이 나오면 바뀝니다" = "Živé titulky · nahradia sa, keď bude hotová úplná verzia";
+"실시간 자막" = "Živé titulky";
 "자막 만드는 중 · 이 구간은 아직 처리 전입니다" = "Vytvárajú sa titulky · tento úsek zatiaľ nebol spracovaný";
 "자막 만드는 중 · 임시 자막" = "Vytvárajú sa titulky · predbežné titulky";
 "다음 영상 · {1}초 후 자동 재생" = "Ďalšie video · prehrá sa o {1} s";
@@ -495,7 +494,6 @@
 "썸네일에 마우스를 올리면 장면 미리보기" = "Zobraziť ukážku scén pri prejdení ukazovateľom na miniatúru";
 "플레이어 · 알림" = "Prehrávač a hlásenia";
 "시리즈 연속 재생 (영상 종료 시 같은 폴더 다음 영상 자동 재생)" = "Prehrávať seriály za sebou (po skončení videa prehrať ďalšie z rovnakého priečinka)";
-"자막 없는 영상을 재생하면 자동으로 자막 만들기 (만드는 동안 임시 자막 표시)" = "Pri prehrávaní videa bez titulkov ich automaticky vytvoriť (medzitým zobrazovať predbežné)";
 "실시간 자막을 {1}로 번역해서 보기 (Apple 기기 내 번역 · macOS 26 이상)" = "Zobrazovať živé titulky v preklade: {1} (preklad Apple v zariadení · macOS 26 alebo novší)";
 "자막 생성 · 번역 완료 시 macOS 알림 표시 (클릭해 바로 재생)" = "Zobraziť hlásenie macOS, keď sú titulky alebo preklad hotové (kliknutím prehráte)";
 "자막 글자 크기 {1}" = "Veľkosť titulkov: {1}";

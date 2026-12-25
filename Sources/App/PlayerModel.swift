@@ -29,6 +29,8 @@ final class PlayerModel: ObservableObject {
         didSet {
             guard oldValue != primary else { return }
             loadPrimary()
+            // A subtitle file on screen replaces real-time captions.
+            if primary != nil, liveCaptioner != nil { endLive() }
             if !autoSelecting { rememberPick(primary, key: "subPick") }
         }
     }
@@ -76,23 +78,12 @@ final class PlayerModel: ObservableObject {
         bookmarks = library.bookmarks(for: video.id)
         let resume = start ?? Self.startPosition(for: video)
         engine.load(video.url, start: resume)
-        startEarlyRealtimeCaptions(at: resume)
         if PerfTest.active { PerfTest.player = self }
     }
 
-    /// A video with no subtitle file starts real-time captions as soon as it opens, before play is pressed,
-    /// so the first line is ready when playback starts. If the video turns out to carry its own subtitle
-    /// track, they stop again (see `bind`).
     /// Where playback of a video starts when opened without an explicit position.
     nonisolated static func startPosition(for video: Video) -> Double {
         video.resumePos > 5 && video.progress < 0.95 ? video.resumePos - 2 : 0
-    }
-
-    private func startEarlyRealtimeCaptions(at start: Double) {
-        guard settings.autoTranscribeOnPlay, library.subtitles(for: video.id).isEmpty else { return }
-        guard !tracks.contains(where: { $0.type == "sub" }) else { return }
-        position = start
-        startRealtimeCaptions()
     }
 
     var engineName: String { engine.name }
@@ -104,11 +95,6 @@ final class PlayerModel: ObservableObject {
         engine.onTracksChanged = { [weak self] in
             guard let self else { return }
             self.tracks = self.engine.tracks()
-            // Started early but the video has its own subtitles: use those instead.
-            if !self.didRequestAutoTranscribe, self.liveCaptioner != nil,
-               self.tracks.contains(where: { $0.type == "sub" }) {
-                self.endLive()
-            }
             self.autoPickEmbeddedTrackIfNeeded()
         }
     }
@@ -117,7 +103,7 @@ final class PlayerModel: ObservableObject {
         position = s.position
         liveCaptioner?.update(playhead: position - subtitleDelay, playing: !s.paused)
         if let screenReader {
-            screenReader.spokenLanguage = liveCaptioner?.spokenLanguage ?? LiveCaptioner.forcedLanguage(videoID: video.id) ?? "auto"
+            screenReader.spokenLanguage = screenTextHint
             screenReader.update(position: position, playing: !s.paused)
         }
         if s.duration > 0 { duration = s.duration }
@@ -128,11 +114,6 @@ final class PlayerModel: ObservableObject {
                 started = true
                 LiveLog.write(String(format: "play %@ at %.1f live=%@ cachedCues=%d", video.title, position,
                                      liveCaptioner != nil ? "on" : "off", liveCues.count))
-                // Give embedded tracks a moment to load before deciding the video has no subtitles.
-                Task { [weak self] in
-                    try? await Task.sleep(nanoseconds: 1_500_000_000)
-                    self?.autoTranscribeIfNoSubtitles()
-                }
                 library.recordPlayback(video.id, position: position, duration: duration, started: true)
             }
         }
@@ -182,7 +163,7 @@ final class PlayerModel: ObservableObject {
         endLive()
         let readingScreen = screenTextOn
         stopScreenText()
-        didRequestAutoTranscribe = false
+        trackBeforeLive = nil
         tracks = []
         video = next
         position = 0
@@ -201,7 +182,6 @@ final class PlayerModel: ObservableObject {
         bookmarks = library.bookmarks(for: next.id)
         let resume = (next.resumePos > 5 && next.progress < 0.95) ? next.resumePos - 2 : 0
         engine.load(next.url, start: resume)
-        startEarlyRealtimeCaptions(at: resume)
         if readingScreen { toggleScreenText() }
         flashStatus(L("다음 영상: \(next.title)"))
     }
@@ -312,8 +292,24 @@ final class PlayerModel: ObservableObject {
             self?.flashStatus(message, seconds: 4)
         })
         screenReader = reader
+        reader.spokenLanguage = screenTextHint
         reader.update(position: position, playing: !paused)
-        flashStatus(L("화면 글자 번역 켬 · \(languageName(settings.liveTarget))"))
+        if OnDeviceTranslationHelper.supportsDirectSession {
+            flashStatus(L("화면 글자 번역 켬 · \(languageName(settings.liveTarget))"))
+        } else {
+            flashStatus(L("온디바이스 배치 번역은 macOS 26 이상이 필요합니다."), seconds: 4)
+        }
+    }
+
+    /// The language spoken in the video, which tells the reader which letters to expect: from real-time
+    /// captions, the user's pick, the subtitle made from the sound, or the setting ("auto" = unknown).
+    private var screenTextHint: String {
+        let heard = subtitleFiles.first { $0.kind == "generated" || $0.kind == "generated-sdh" }?.lang
+        for code in [liveCaptioner?.spokenLanguage, LiveCaptioner.forcedLanguage(videoID: video.id), heard, settings.sourceLanguage] {
+            let lang = SubtitleDedup.normLang(code ?? "")
+            if !lang.isEmpty { return lang.hasPrefix("zh") ? "zh" : lang }
+        }
+        return "auto"
     }
 
     func stopScreenText() {
@@ -340,6 +336,8 @@ final class PlayerModel: ObservableObject {
     }
 
     func selectTrack(_ t: TrackInfo?) {
+        // An embedded subtitle picked while real-time captions are on replaces them.
+        if let t, t.type == "sub", liveCaptioner != nil { endLive() }
         if let t { engine.selectTrack(type: t.type, id: t.id) } else { engine.selectTrack(type: "sub", id: nil) }
     }
 
@@ -588,7 +586,8 @@ final class PlayerModel: ObservableObject {
         defer { autoSelecting = false }
         if let p = primary, !subtitleFiles.contains(p) { primary = nil }
         if let s = secondary, !subtitleFiles.contains(s) { secondary = nil }
-        guard selectDefault || primary == nil else { return }
+        // While the user watches real-time captions, no file takes their place by itself.
+        guard selectDefault || (primary == nil && liveCaptioner == nil) else { return }
 
         // 1) The subtitle the user picked last time for this video wins.
         let remembered = UserDefaults.standard.string(forKey: Self.pickKey(video.id))
@@ -630,37 +629,13 @@ final class PlayerModel: ObservableObject {
         if pick != nil, !showSubtitles { showSubtitles = true }
     }
 
-    private var didRequestAutoTranscribe = false
-
-    /// Playing a video with no subtitle at all (no file, no embedded track) starts making one right away;
-    /// its provisional lines show while it runs and the finished file replaces them.
-    func autoTranscribeIfNoSubtitles() {
-        guard settings.autoTranscribeOnPlay, !didRequestAutoTranscribe else { return }
-        guard library.subtitles(for: video.id).isEmpty, !tracks.contains(where: { $0.type == "sub" }) else { return }
-        didRequestAutoTranscribe = true
-        startRealtimeCaptions()
-        // 성능 측정 중에는 자막 파일을 만드는 작업을 넣지 않음
-        if !PerfTest.active { jobs.transcribeNowForPlayback(video.id, translate: settings.liveTranslateToTarget) }
-        let shown = L("자막이 없어 실시간 자막을 띄우고, 완성본도 만들고 있습니다")
-        status = shown
-        Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
-            if self?.status == shown { self?.status = nil }
-        }
-    }
-
     /// UserDefaults key of the subtitle the user last picked for a video (also set when a subtitle finishes).
     nonisolated static func pickKey(_ videoID: Int64) -> String { "subPick.\(videoID)" }
 
     /// A subtitle just finished for this video: show the finished file instead of whatever was on screen,
     /// and turn off an embedded subtitle track so two sets of subtitles don't overlap.
-    func applyFinishedSubtitle(path: String, translationPending: Bool = false) {
-        defer { if !translationPending { LiveCueCache.remove(videoID: video.id) } }
-        // Translated real-time captions stay until the translated file arrives (no flip to the original language).
-        if translationPending, liveCaptioner?.isTranslating == true {
-            subtitleFiles = library.subtitles(for: video.id)
-            return
-        }
+    func applyFinishedSubtitle(path: String) {
+        defer { LiveCueCache.remove(videoID: video.id) }
         endLive()
         subtitleFiles = library.subtitles(for: video.id)
         guard let sub = subtitleFiles.first(where: { $0.path == path }) else {
@@ -689,7 +664,7 @@ final class PlayerModel: ObservableObject {
 
     /// No subtitle files at all → turn on the video's embedded subtitle track (MKV etc.), target language first.
     private func autoPickEmbeddedTrackIfNeeded() {
-        guard !didAutoPickTrack, primary == nil, subtitleFiles.isEmpty else { return }
+        guard !didAutoPickTrack, liveCaptioner == nil, primary == nil, subtitleFiles.isEmpty else { return }
         let subs = tracks.filter { $0.type == "sub" }
         guard !subs.isEmpty else { return }
         didAutoPickTrack = true
@@ -734,8 +709,10 @@ final class PlayerModel: ObservableObject {
         return position - subtitleDelay > liveCoveredUntil + 3
     }
 
-    /// Real-time captions that follow the playhead (only for a video with no subtitle at all).
+    /// Real-time captions that follow the playhead. They only run while the user has them turned on.
     private var liveCaptioner: LiveCaptioner?
+    /// The embedded subtitle track that was on before real-time captions took over.
+    private var trackBeforeLive: TrackInfo?
 
     /// Language picked for this video's real-time captions ("auto" = detected).
     var liveLanguageChoice: String {
@@ -750,7 +727,7 @@ final class PlayerModel: ObservableObject {
         settings.liveTranslateToTarget = translate
         if let target { settings.liveTargetLanguage = target }
         if let showOriginal { settings.liveShowOriginal = showOriginal }
-        guard liveCaptioner != nil || isShowingLive else { return }
+        guard liveCaptioner != nil else { return }
         endLive()
         startRealtimeCaptions()
         let targetName = languageName(settings.liveTarget)
@@ -771,7 +748,8 @@ final class PlayerModel: ObservableObject {
         let wasRunning = liveCaptioner != nil
         endLive()
         objectWillChange.send()
-        if wasRunning || primary == nil { startRealtimeCaptions() }
+        guard wasRunning else { return }
+        startRealtimeCaptions()
         let shown = code == "auto" ? L("실시간 자막 언어를 다시 자동으로 찾습니다") : L("실시간 자막을 \(languageName(code))로 다시 만듭니다")
         status = shown
         Task { [weak self] in
@@ -781,10 +759,33 @@ final class PlayerModel: ObservableObject {
     }
     var isRealtimeCaptioning: Bool { liveCaptioner != nil }
 
+    /// The user turns real-time captions on or off. They are only shown while watching: no subtitle file
+    /// is made, and turning them off brings back the subtitle that would be shown otherwise.
+    func setRealtimeCaptions(_ on: Bool) {
+        guard on != isRealtimeCaptioning else { return }
+        if on {
+            if cuesDirty { saveCues() }
+            autoSelecting = true
+            primary = nil
+            secondary = nil
+            autoSelecting = false
+            trackBeforeLive = tracks.first { $0.type == "sub" && $0.selected }
+            if trackBeforeLive != nil { selectTrack(nil) }
+            showSubtitles = true
+            startRealtimeCaptions()
+        } else {
+            endLive()
+            reloadSubtitles(selectDefault: true)
+            if primary == nil {
+                if let track = trackBeforeLive { selectTrack(track) } else { autoPickEmbeddedTrackIfNeeded() }
+            }
+            trackBeforeLive = nil
+        }
+    }
+
     func startRealtimeCaptions() {
         guard liveCaptioner == nil else { return }
-        // The library may have started on this video already: take over from what it saved.
-        LivePrefetcher.shared.cancel()
+        // Continue from the lines saved the last time this video was watched with them.
         let cached = LiveCueCache.load(video, variant: LiveCueCache.variant(settings))
         for cue in cached?.cues ?? [] { addLiveCue(cue) }
         let captioner = LiveCaptioner(video: video, settings: settings, cached: cached, onCue: { [weak self] cue in

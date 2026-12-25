@@ -77,21 +77,6 @@ final class AppModel: ObservableObject {
         setupFolderWatcher()
         if let dbOpenError { self.fatalError = dbOpenError }
         PerfTest.start(app: self)   // Strix --perf-test 로 실행했을 때만 동작
-        // Load the real-time caption model shortly after launch (not on low-memory Macs).
-        if settings.hardwareProfile != .low {
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
-                LiveCaptioner.prewarm(settings: settings)
-            }
-        }
-        // Selecting a video with no subtitles prepares its first real-time lines before it is played.
-        library.$selection
-            .sink { [weak self] ids in
-                guard let self else { return }
-                LivePrefetcher.shared.selectionChanged(ids, library: self.library, settings: self.settings,
-                                                       playing: self.nowPlaying != nil)
-            }
-            .store(in: &watchCancellables)
         library.onNewFoldersScanned = { [weak self] ids in
             guard let self, self.settings.autoTranscribeOnAddFolder else { return }
             self.jobs.enqueueTranscribe(ids)

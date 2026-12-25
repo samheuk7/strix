@@ -32,7 +32,8 @@ final class ScreenTextReader {
     /// Language spoken in the video, a hint for which scripts to look for ("auto" = any).
     var spokenLanguage = "auto"
     private var translations: [String: String] = [:]
-    private var sessions: [String: AnyObject] = [:]
+    /// Sessions to run one after another: one for a direct pair, two when going through English.
+    private var sessions: [String: [AnyObject]] = [:]
     private var missingPacks: Set<String> = []
 
     init(videoPath: String, settings: AppSettings, onItems: @escaping ([ScreenTextItem]) -> Void,
@@ -84,34 +85,68 @@ final class ScreenTextReader {
 
     // MARK: Recognition
 
+    typealias Line = (text: String, rect: CGRect)
+
     /// Vision text recognition. Lines with too little confidence or no letters are dropped.
-    nonisolated static func recognize(_ image: CGImage, hint: String) async -> [(text: String, rect: CGRect)] {
+    /// Automatic detection alone misreads short Japanese and other non-Latin text, so the picture is read twice:
+    /// for the language spoken in the video (Japanese when unknown) and with automatic detection for the rest.
+    nonisolated static func recognize(_ image: CGImage, hint: String) async -> [Line] {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                request.usesLanguageCorrection = true
-                request.minimumTextHeight = 0.015
-                let hints: [String: [String]] = [
-                    "ja": ["ja-JP", "en-US"], "zh": ["zh-Hans", "zh-Hant", "en-US"], "ko": ["ko-KR", "en-US"],
-                ]
-                if let langs = hints[hint] {
-                    request.recognitionLanguages = langs
-                } else if #available(macOS 13.0, *) {
-                    request.automaticallyDetectsLanguage = true
+                func request() -> VNRecognizeTextRequest {
+                    let r = VNRecognizeTextRequest()
+                    r.recognitionLevel = .accurate
+                    r.usesLanguageCorrection = true
+                    r.minimumTextHeight = 0.015
+                    return r
+                }
+                let automatic = request()
+                automatic.automaticallyDetectsLanguage = true
+                var requests = [automatic]
+                let expected = hint == "auto" ? "ja" : hint
+                let codes = ((try? automatic.supportedRecognitionLanguages()) ?? []).filter {
+                    $0 == expected || $0.hasPrefix(expected + "-")
+                }
+                if !codes.isEmpty {
+                    let chosen = request()
+                    chosen.automaticallyDetectsLanguage = false
+                    chosen.recognitionLanguages = codes + (expected == "en" ? [] : ["en-US"])
+                    // On equal terms the first one wins: the known language, or automatic detection when unknown.
+                    if hint == "auto" { requests.append(chosen) } else { requests.insert(chosen, at: 0) }
                 }
                 let handler = VNImageRequestHandler(cgImage: image, options: [:])
-                try? handler.perform([request])
-                let found: [(String, CGRect)] = (request.results ?? []).compactMap { obs in
-                    guard let best = obs.topCandidates(1).first, best.confidence >= 0.5 else { return nil }
-                    let text = best.string.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard text.count >= 2, text.contains(where: { $0.isLetter }) else { return nil }
-                    let b = obs.boundingBox   // origin bottom-left
-                    return (text, CGRect(x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height))
+                // One at a time, so a failure of one still leaves the other's lines.
+                for r in requests { try? handler.perform([r]) }
+
+                var found: [(line: Line, score: Float)] = []
+                for r in requests {
+                    for obs in r.results ?? [] {
+                        guard let best = obs.topCandidates(1).first else { continue }
+                        let text = best.string.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard text.count >= 2, text.contains(where: { $0.isLetter }) else { continue }
+                        // Letters of the expected language are believed sooner than look-alikes from another one.
+                        let fits = r !== automatic && scriptLanguage(of: text, hint: hint) == expected
+                        guard best.confidence >= (fits ? 0.3 : 0.5) else { continue }
+                        let b = obs.boundingBox   // origin bottom-left
+                        let rect = CGRect(x: b.minX, y: 1 - b.maxY, width: b.width, height: b.height)
+                        let score = best.confidence + (fits ? 0.5 : 0)
+                        // The same spot read by both: keep the better one.
+                        let same = found.indices.filter { overlaps(found[$0].line.rect, rect) }
+                        if same.contains(where: { found[$0].score >= score }) { continue }
+                        for k in same.reversed() { found.remove(at: k) }
+                        found.append((line: (text: text, rect: rect), score: score))
+                    }
                 }
-                cont.resume(returning: found)
+                cont.resume(returning: found.map { $0.line })
             }
         }
+    }
+
+    /// Two boxes cover the same text: at least half of the smaller one is shared.
+    nonisolated static func overlaps(_ a: CGRect, _ b: CGRect) -> Bool {
+        let shared = a.intersection(b)
+        guard !shared.isNull else { return false }
+        return shared.width * shared.height >= 0.5 * min(a.width * a.height, b.width * b.height)
     }
 
     // MARK: Translation
@@ -122,7 +157,7 @@ final class ScreenTextReader {
         var items: [ScreenTextItem] = []
         var pending: [String: [Int]] = [:]   // source language → item indexes still to translate
         for line in lines {
-            let source = Self.language(of: line.text)
+            let source = Self.language(of: line.text, hint: spokenLanguage)
             // Already in the language captions are shown in: nothing to do.
             if SubtitleDedup.normLang(source) == SubtitleDedup.normLang(target) { continue }
             items.append(ScreenTextItem(rect: line.rect, original: line.text, translated: translations[line.text] ?? ""))
@@ -131,13 +166,26 @@ final class ScreenTextReader {
         #if canImport(Translation)
         if #available(macOS 26.0, *) {
             for (source, indexes) in pending {
-                guard let session = await session(from: source) else { continue }
-                let requests = indexes.map { TranslationSession.Request(sourceText: items[$0].original, clientIdentifier: "\($0)") }
-                guard let responses = try? await session.translations(from: requests) else { continue }
-                for r in responses {
-                    guard let i = r.clientIdentifier.flatMap(Int.init), i < items.count else { continue }
-                    items[i].translated = r.targetText
-                    translations[items[i].original] = r.targetText
+                guard let route = await route(from: source) else { continue }
+                var texts = Dictionary(uniqueKeysWithValues: indexes.map { ($0, items[$0].original) })
+                do {
+                    for session in route {
+                        let requests = texts.map { TranslationSession.Request(sourceText: $0.value, clientIdentifier: "\($0.key)") }
+                        var out: [Int: String] = [:]
+                        for r in try await session.translations(from: requests) {
+                            if let i = r.clientIdentifier.flatMap(Int.init) { out[i] = r.targetText }
+                        }
+                        texts = out
+                    }
+                } catch {
+                    if Task.isCancelled { return [] }
+                    sessions["\(source)>\(target)"] = nil   // a new session next time
+                    onProblem(error.localizedDescription)
+                    continue
+                }
+                for (i, text) in texts where i < items.count {
+                    items[i].translated = text
+                    translations[items[i].original] = text
                 }
             }
         }
@@ -147,32 +195,62 @@ final class ScreenTextReader {
     }
 
     #if canImport(Translation)
+    /// The same choice as subtitle translation: directly when the language pair is installed, otherwise through English.
     @available(macOS 26.0, *)
-    private func session(from source: String) async -> TranslationSession? {
+    private func route(from source: String) async -> [TranslationSession]? {
         let key = "\(source)>\(target)"
-        if let s = sessions[key] as? TranslationSession { return s }
+        if let s = sessions[key] as? [TranslationSession] { return s }
         if missingPacks.contains(key) { return nil }
         let availability = LanguageAvailability()
         let supported = await availability.supportedLanguages
         let from = OnDeviceTranslationHelper.resolveLocaleLanguage(for: source, in: supported)
         let to = OnDeviceTranslationHelper.resolveLocaleLanguage(for: target, in: supported)
-        guard await availability.status(from: from, to: to) == .installed else {
+        let english = OnDeviceTranslationHelper.resolveLocaleLanguage(for: "en", in: supported)
+        let route: [TranslationSession]
+        if await availability.status(from: from, to: to) == .installed {
+            route = [TranslationSession(installedSource: from, target: to)]
+        } else if await availability.status(from: from, to: english) == .installed,
+                  await availability.status(from: english, to: to) == .installed {
+            route = [TranslationSession(installedSource: from, target: english),
+                     TranslationSession(installedSource: english, target: to)]
+        } else {
             missingPacks.insert(key)
             onProblem(L("화면 글자: \(languageName(source)) → \(languageName(target)) 번역 언어팩이 없습니다. 설정 > 번역에서 다운로드할 수 있습니다."))
             return nil
         }
-        let s = TranslationSession(installedSource: from, target: to)
-        sessions[key] = s
-        return s
+        sessions[key] = route
+        return route
     }
     #endif
 
-    /// The language a short piece of text is written in ("" when unsure).
-    nonisolated static func language(of text: String) -> String {
+    /// The language a short piece of text is written in. Signs and titles are often too short to tell from
+    /// the words alone, so the script and the language spoken in the video decide first.
+    nonisolated static func language(of text: String, hint: String) -> String {
+        if let sure = scriptLanguage(of: text, hint: hint) { return sure }
         let r = NLLanguageRecognizer()
         r.processString(text)
-        guard let lang = r.dominantLanguage, lang != .undetermined else { return "" }
-        let code = lang.rawValue
-        return code.hasPrefix("zh") ? "zh" : code
+        if let (lang, confidence) = r.languageHypotheses(withMaximum: 1).first, lang != .undetermined,
+           confidence >= 0.6 {
+            return lang.rawValue.hasPrefix("zh") ? "zh" : lang.rawValue
+        }
+        guard text.contains(where: { $0.isASCII && $0.isLetter }) else { return r.dominantLanguage?.rawValue ?? "" }
+        // Latin letters in a Japanese, Chinese, Korean… video are mostly English.
+        let latin: Set<String> = ["es", "fr", "de", "it", "pt", "nl", "pl", "tr", "vi", "id", "sv", "da", "nb", "no", "fi", "cs", "ro", "ms"]
+        return latin.contains(hint) ? hint : "en"
+    }
+
+    /// Korean and Japanese by their own letters; Chinese characters alone are Japanese in a Japanese video.
+    nonisolated static func scriptLanguage(of text: String, hint: String) -> String? {
+        var han = false
+        for c in text.unicodeScalars {
+            switch c.value {
+            case 0xAC00...0xD7A3: return "ko"
+            case 0x3041...0x30FA, 0x30FC...0x30FF, 0xFF66...0xFF9F: return "ja"
+            case 0x3400...0x4DBF, 0x4E00...0x9FFF: han = true
+            default: break
+            }
+        }
+        guard han else { return nil }
+        return hint == "ja" ? "ja" : "zh"
     }
 }

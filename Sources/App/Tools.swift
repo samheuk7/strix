@@ -23,6 +23,8 @@ enum AppPaths {
     static var previews: URL { sub("previews") }
     static var bookmarks: URL { sub("bookmarks") }
     static var subtitles: URL { sub("subtitles") }
+    /// 번역을 기다리는 음성 인식 원문 (`SubtitleDraft`)
+    static var pendingSubtitles: URL { sub("pending-subtitles") }
     static var work: URL { sub("work") }
     static var models: URL { sub("models") }
     static var database: URL { support.appendingPathComponent("library.sqlite") }

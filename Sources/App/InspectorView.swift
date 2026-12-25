@@ -269,6 +269,11 @@ struct VideoInspector: View {
                                     Button("\(settings.targetLanguagesLabel) · \(settings.translationProvider.shortBadge)") { jobs.enqueueTranslate(s) }
                                         .disabled(s.kind == "bilingual")
                                 }
+                                Menu(L("내보내기")) {
+                                    ForEach(SubtitleFormat.allCases) { f in
+                                        Button(f.label) { library.exportSubtitle(s, format: f) }
+                                    }
+                                }
                                 Button(L("Finder에서 보기")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.path)]) }
                                 Divider()
                                 Button(L("목록에서만 빼기 (파일 유지)")) { library.removeSubtitle(s, deleteFile: false); reload() }

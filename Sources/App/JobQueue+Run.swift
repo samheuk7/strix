@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import Combine
+import CryptoKit
 
 // 작업 실행: 자막 생성(1단계), 광고 자르기, 번역(2단계), 결과 파일 저장
 
@@ -58,9 +59,13 @@ extension JobQueue {
                 NotificationCenter.default.post(name: .strixLiveSubtitle, object: liveVideoID, userInfo: ["cue": cue])
             }
         }
+        // While the translation still has to run, an open player keeps the provisional lines on screen.
+        var waitsForTranslation = false
         defer {
-            Task { @MainActor in
-                NotificationCenter.default.post(name: .strixLiveSubtitleEnded, object: liveVideoID)
+            if !waitsForTranslation {
+                Task { @MainActor in
+                    NotificationCenter.default.post(name: .strixLiveSubtitleEnded, object: liveVideoID)
+                }
             }
         }
         tr.onPID = { pid in
@@ -89,10 +94,25 @@ extension JobQueue {
         // Saved, but probably incomplete: say so on the job instead of a plain "완료".
         update(job.id) { $0.error = result.warning }
 
+        // A translation follows: the subtitle files are made once it is done, the original waits as a draft.
+        if willTranslate, settings.allTargetLanguages.contains(where: { $0 != result.language }) {
+            let draftPath = try SubtitleDraft.save(root: AppPaths.pendingSubtitles, jobID: job.id, lang: result.language,
+                                                   cues: result.cues, sdhCues: result.sdhCues)
+            tr.cleanup()
+            waitsForTranslation = true
+            return Stage2Handoff(
+                jobID: job.id,
+                video: video,
+                cues: result.cues,
+                sourcePath: draftPath,
+                sourceLang: result.language
+            )
+        }
+
         let url = outputURL(for: video, suffix: result.language, ext: "srt")
         try SubtitleIO.render(result.cues, format: .srt, content: .original).write(to: url, atomically: true, encoding: .utf8)
-        let sub = library.registerSubtitle(videoID: video.id, url: url, lang: result.language, kind: "generated",
-                                           model: settings.preset.rawValue, cues: result.cues)
+        library.registerSubtitle(videoID: video.id, url: url, lang: result.language, kind: "generated",
+                                 model: settings.preset.rawValue, cues: result.cues)
         // SDH twin next to it: "Movie.ko.sdh.srt" (the name Plex, Jellyfin and Emby read as hearing-impaired).
         var finishedPath = url.path
         if let sdh = result.sdhCues, !sdh.isEmpty {
@@ -103,18 +123,7 @@ extension JobQueue {
             if settings.soundEventTags { finishedPath = sdhURL.path }
         }
         tr.cleanup()
-        // With a translation to follow, a player showing translated real-time captions waits for it.
-        announceFinishedSubtitle(videoID: video.id, path: finishedPath, translationPending: willTranslate)
-
-        if willTranslate, let sub, settings.allTargetLanguages.contains(where: { $0 != result.language }) {
-            return Stage2Handoff(
-                jobID: job.id,
-                video: video,
-                cues: result.cues,
-                sourcePath: sub.path,
-                sourceLang: result.language
-            )
-        }
+        announceFinishedSubtitle(videoID: video.id, path: finishedPath)
         update(job.id) {
             $0.note = (result.warning == nil ? L("자막 생성 완료") : L("자막 확인 필요")) + " (\(languageName(result.language)) · \(result.backend.usesGPU ? engineLabel : L("음성 인식 · CPU")))"
         }
@@ -207,9 +216,8 @@ extension JobQueue {
         )
     }
 
-    /// Translates `cues` into every configured target language (multi-subtitle). On-device translation runs
-    /// several languages concurrently according to the hardware profile; one failing language does not
-    /// discard the others. Throws only if every language failed. Returns the languages that succeeded.
+    /// Runs the translation. A draft original (see `SubtitleDraft`) gets its subtitle file together with the first
+    /// finished translation; if the translation fails or is cancelled, the original is still saved and shown.
     @discardableResult
     func executeTranslationStage(
         jobID: UUID,
@@ -220,6 +228,70 @@ extension JobQueue {
         progressRange: ClosedRange<Double>,
         stagePrefix: String,
         flag: SharedFlag
+    ) async throws -> [String] {
+        let fromDraft = SubtitleDraft(path: sourcePath, root: AppPaths.pendingSubtitles) != nil
+        var shown = false
+        do {
+            let langs = try await translateIntoTargets(
+                jobID: jobID, video: video, cues: cues, sourcePath: sourcePath, sourceLang: sourceLang,
+                progressRange: progressRange, stagePrefix: stagePrefix, flag: flag, shown: &shown
+            )
+            if fromDraft, !shown { keepOriginal(jobID: jobID, draftPath: sourcePath, lang: sourceLang) }
+            return langs
+        } catch {
+            // Quitting: the draft stays where it is and the translation resumes on the next launch.
+            if fromDraft, !shown, !isShuttingDown { keepOriginal(jobID: jobID, draftPath: sourcePath, lang: sourceLang) }
+            throw error
+        }
+    }
+
+    /// Saves the draft next to the video and lists it. From here on the job translates that file, so a retry
+    /// doesn't recognize the speech again. Does nothing when `path` isn't a draft (anymore).
+    func publishDraft(jobID: UUID, video: Video, path: String, lang: String) throws {
+        guard let draft = SubtitleDraft(path: path, root: AppPaths.pendingSubtitles) else { return }
+        let hasSDH = draft.hasSDH
+        let url = outputURL(for: video, suffix: lang, ext: "srt")
+        let sdhURL = outputURL(for: video, suffix: "\(lang).sdh", ext: "srt")
+        try draft.publish(to: url, sdhTo: sdhURL)
+        let model = settings.preset.rawValue
+        library.registerSubtitle(videoID: video.id, url: url, lang: lang, kind: "generated", model: model)
+        if hasSDH {
+            library.registerSubtitle(videoID: video.id, url: sdhURL, lang: lang, kind: "generated-sdh", model: model)
+        }
+        update(jobID) { $0.kind = .translate(subtitlePath: url.path, sourceLang: lang) }
+        if activeStage2?.jobID == jobID { activeStage2?.sourcePath = url.path }
+    }
+
+    /// No translation to show: saves the original if it is still a draft, and shows it.
+    func keepOriginal(jobID: UUID, draftPath: String, lang: String) {
+        guard let job = jobs.first(where: { $0.id == jobID }), let video = library.video(job.videoID) else { return }
+        do {
+            try publishDraft(jobID: jobID, video: video, path: draftPath, lang: lang)
+        } catch {
+            // Couldn't be saved: the draft is still there, so a retry can go on from it.
+            update(jobID) { $0.kind = .translate(subtitlePath: draftPath, sourceLang: lang) }
+            return
+        }
+        guard case .translate(let path, _)? = jobs.first(where: { $0.id == jobID })?.kind else { return }
+        let sdhPath = (path as NSString).deletingPathExtension + ".sdh.srt"
+        let showSDH = settings.soundEventTags && library.subtitles(for: video.id).contains { $0.path == sdhPath }
+        announceFinishedSubtitle(videoID: video.id, path: showSDH ? sdhPath : path)
+    }
+
+    /// Translates `cues` into every configured target language (multi-subtitle). On-device translation runs
+    /// several languages concurrently according to the hardware profile; one failing language does not
+    /// discard the others. Throws only if every language failed. Returns the languages that succeeded.
+    /// `shown` becomes true once a finished translation is announced.
+    private func translateIntoTargets(
+        jobID: UUID,
+        video: Video,
+        cues: [Cue],
+        sourcePath: String,
+        sourceLang: String,
+        progressRange: ClosedRange<Double>,
+        stagePrefix: String,
+        flag: SharedFlag,
+        shown: inout Bool
     ) async throws -> [String] {
         let srcCode = sourceLang.isEmpty ? "auto" : sourceLang
         // Skip targets identical to the spoken language (zh vs zh-Hant stay distinct).
@@ -233,8 +305,9 @@ extension JobQueue {
             $0.engineCategory = cat
             $0.engineBadge = targets.count > 1 ? L("\(badge) · \(targets.count)개 언어") : badge
         }
-        let url = URL(fileURLWithPath: sourcePath)
-        let mtime = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate?.timeIntervalSince1970) ?? 0
+        // Saved progress belongs to the text, not the path: it survives moving a draft next to the video.
+        let sourceKey = (try? Data(contentsOf: URL(fileURLWithPath: sourcePath)))
+            .map { SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined() } ?? sourcePath
         let report = reporter(jobID, flag: flag)
         let lo = progressRange.lowerBound
         let span = progressRange.upperBound - lo
@@ -262,6 +335,7 @@ extension JobQueue {
         }
 
         var succeeded: [String] = []
+        var paths: [String: String] = [:]
         var failures: [(String, String)] = []
         try await withThrowingTaskGroup(of: (String, Result<[Cue], Error>).self) { group in
             var pending = targets[...]
@@ -269,7 +343,7 @@ extension JobQueue {
                 guard let target = pending.popFirst(), let opts = optsByTarget[target] else { return }
                 let multi = targets.count > 1
                 group.addTask {
-                    let translator = SubtitleTranslator(options: opts, sourceKey: "\(sourcePath)|\(mtime)")
+                    let translator = SubtitleTranslator(options: opts, sourceKey: sourceKey)
                     do {
                         let out = try await translator.translate(cues, progress: { p, msg in
                             let total = agg.set(target, min(1.0, max(0.0, p)), total: targets.count)
@@ -289,6 +363,7 @@ extension JobQueue {
                 switch result {
                 case .success(let translated):
                     let opts = optsByTarget[target]!
+                    try publishDraft(jobID: jobID, video: video, path: sourcePath, lang: sourceLang)
                     let trURL = outputURL(for: video, suffix: target, ext: "srt", avoiding: sourcePath)
                     try SubtitleIO.render(translated, format: .srt, content: .translation).write(to: trURL, atomically: true, encoding: .utf8)
                     library.registerSubtitle(videoID: video.id, url: trURL, lang: target, kind: "translated", model: opts.model, cues: translated)
@@ -301,10 +376,10 @@ extension JobQueue {
                         library.registerSubtitle(videoID: video.id, url: biURL, lang: target, kind: "bilingual", model: opts.model, cues: translated)
                     }
                     succeeded.append(target)
+                    paths[target] = trURL.path
                     if target == primary {
                         announceFinishedSubtitle(videoID: video.id, path: trURL.path)
-                    } else {
-                        NotificationCenter.default.post(name: .strixSubtitleReady, object: video.id)
+                        shown = true
                     }
                 case .failure(let error):
                     failures.append((target, error.localizedDescription))
@@ -317,6 +392,13 @@ extension JobQueue {
             throw ProcessError.failed(failures.count == 1 ? first.1 : failures.map { "\(languageName($0.0)): \($0.1)" }.joined(separator: "\n"))
         }
         let ok = succeeded.sorted { (targets.firstIndex(of: $0) ?? 0) < (targets.firstIndex(of: $1) ?? 0) }
+        if !shown, let path = ok.first.flatMap({ paths[$0] }) {
+            // The main language failed: show the first one that worked.
+            announceFinishedSubtitle(videoID: video.id, path: path)
+            shown = true
+        } else if ok.count > 1 {
+            NotificationCenter.default.post(name: .strixSubtitleReady, object: video.id)
+        }
         let names = ok.map(languageName).joined(separator: "·")
         let failNote = failures.isEmpty ? "" : L(" · 실패: ") + failures.map { languageName($0.0) }.joined(separator: "·")
         update(jobID) {
@@ -332,10 +414,9 @@ extension JobQueue {
 
     /// A finished subtitle becomes the one shown: right away in an open player, and on the next open
     /// otherwise (it replaces the remembered pick, which would keep an older subtitle on screen).
-    func announceFinishedSubtitle(videoID: Int64, path: String, translationPending: Bool = false) {
+    func announceFinishedSubtitle(videoID: Int64, path: String) {
         UserDefaults.standard.set(path, forKey: PlayerModel.pickKey(videoID))
-        NotificationCenter.default.post(name: .strixSubtitleReady, object: videoID,
-                                        userInfo: ["path": path, "translationPending": translationPending])
+        NotificationCenter.default.post(name: .strixSubtitleReady, object: videoID, userInfo: ["path": path])
     }
 
     /// "Movie.mkv" → "Movie.ko.srt" next to the video (or in Application Support if not writable).

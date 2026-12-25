@@ -345,7 +345,6 @@
 "AI 요약 실패: {1}" = "AI-samenvatting mislukt: {1}";
 "북마크 추가: {1}" = "Bladwijzer toegevoegd: {1}";
 "썸네일을 현재 장면으로 변경했습니다" = "Miniatuur gewijzigd in huidige scène";
-"자막이 없어 실시간 자막을 띄우고, 완성본도 만들고 있습니다" = "Geen ondertitels: live ondertitels worden getoond terwijl de volledige versie wordt gemaakt";
 "실시간 자막: {1} 번역 + 원어" = "Live ondertitels: vertaling ({1}) + origineel";
 "실시간 자막: {1} 번역" = "Live ondertitels: vertaling ({1})";
 "실시간 자막: 원어" = "Live ondertitels: origineel";
@@ -358,7 +357,7 @@
 "중복 찾기" = "Zoek duplicaten";
 "영상 목록" = "Videolijst";
 "실시간 자막 준비 중…" = "Live ondertitels voorbereiden…";
-"실시간 자막 · 완성본이 나오면 바뀝니다" = "Live ondertitels · worden vervangen zodra de volledige versie klaar is";
+"실시간 자막" = "Live ondertitels";
 "자막 만드는 중 · 이 구간은 아직 처리 전입니다" = "Ondertitels maken · dit fragment is nog niet verwerkt";
 "자막 만드는 중 · 임시 자막" = "Ondertitels maken · voorlopige ondertitels";
 "다음 영상 · {1}초 후 자동 재생" = "Volgende video · speelt af over {1} s";
@@ -495,7 +494,6 @@
 "썸네일에 마우스를 올리면 장면 미리보기" = "Toon voorvertoning van scènes als je de aanwijzer op een miniatuur houdt";
 "플레이어 · 알림" = "Speler en meldingen";
 "시리즈 연속 재생 (영상 종료 시 같은 폴더 다음 영상 자동 재생)" = "Speel series doorlopend af (na een video start de volgende uit dezelfde map)";
-"자막 없는 영상을 재생하면 자동으로 자막 만들기 (만드는 동안 임시 자막 표시)" = "Maak automatisch ondertitels bij het afspelen van een video zonder ondertitels (toon intussen voorlopige)";
 "실시간 자막을 {1}로 번역해서 보기 (Apple 기기 내 번역 · macOS 26 이상)" = "Toon live ondertitels vertaald: {1} (Apple-vertaling op apparaat · macOS 26 of nieuwer)";
 "자막 생성 · 번역 완료 시 macOS 알림 표시 (클릭해 바로 재생)" = "Toon macOS-melding als ondertitels of vertaling klaar zijn (klik om af te spelen)";
 "자막 글자 크기 {1}" = "Tekstgrootte van ondertitels: {1}";

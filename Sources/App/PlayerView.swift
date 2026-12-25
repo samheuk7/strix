@@ -91,7 +91,7 @@ struct PlayerContainer: View {
                         let barVisible = controlsVisible || model.paused || liveIntro
                         VStack(spacing: 6) {
                             Label(model.isRealtimeCaptioning
-                                    ? (model.liveIsBehind ? L("실시간 자막 준비 중…") : L("실시간 자막 · 완성본이 나오면 바뀝니다"))
+                                    ? (model.liveIsBehind ? L("실시간 자막 준비 중…") : L("실시간 자막"))
                                     : (model.liveIsBehind ? L("자막 만드는 중 · 이 구간은 아직 처리 전입니다") : L("자막 만드는 중 · 임시 자막")),
                                   systemImage: "text.badge.plus")
                                 .font(.caption)
@@ -191,8 +191,7 @@ struct PlayerContainer: View {
         .onReceive(NotificationCenter.default.publisher(for: .strixSubtitleReady)) { note in
             if let vid = note.object as? Int64, vid == model.video.id {
                 if let path = note.userInfo?["path"] as? String {
-                    model.applyFinishedSubtitle(path: path,
-                                                translationPending: note.userInfo?["translationPending"] as? Bool ?? false)
+                    model.applyFinishedSubtitle(path: path)
                 } else {
                     model.reloadSubtitles(selectDefault: true, useRemembered: false)
                 }
@@ -446,18 +445,20 @@ struct ControlsBar: View {
 struct SubtitleMenu: View {
     @ObservedObject var model: PlayerModel
     var body: some View {
+        let files = model.subtitleFiles.filter { $0.kind != "bilingual" }
+        let labels = SubtitleFile.menuLabels(files)
         Menu {
             Toggle(L("자막 표시 (S)"), isOn: $model.showSubtitles)
             Section(L("주 자막")) {
                 Button(model.primary == nil ? L("✓ 없음") : L("없음")) { model.primary = nil }
-                ForEach(model.subtitleFiles.filter { $0.kind != "bilingual" }) { s in
-                    Button((model.primary == s ? "✓ " : "") + "\(languageName(s.lang)) · \(s.kindLabel)") { model.primary = s }
+                ForEach(files) { s in
+                    Button((model.primary == s ? "✓ " : "") + (labels[s.id] ?? s.fileName)) { model.primary = s }
                 }
             }
             Section(L("보조 자막 (아래 작게)")) {
                 Button(model.secondary == nil ? L("✓ 없음") : L("없음")) { model.secondary = nil }
-                ForEach(model.subtitleFiles.filter { $0.kind != "bilingual" }) { s in
-                    Button((model.secondary == s ? "✓ " : "") + "\(languageName(s.lang)) · \(s.kindLabel)") { model.secondary = s }
+                ForEach(files) { s in
+                    Button((model.secondary == s ? "✓ " : "") + (labels[s.id] ?? s.fileName)) { model.secondary = s }
                 }
             }
             let embedded = model.tracks.filter { $0.type == "sub" }
@@ -467,7 +468,10 @@ struct SubtitleMenu: View {
                     ForEach(embedded) { t in Button((t.selected ? "✓ " : "") + t.label) { model.selectTrack(t) } }
                 }
             }
-            if model.isRealtimeCaptioning || model.isShowingLive {
+            Section(L("실시간 자막")) {
+                Toggle(L("실시간 자막"), isOn: Binding(get: { model.isRealtimeCaptioning }, set: { model.setRealtimeCaptions($0) }))
+            }
+            if model.isRealtimeCaptioning {
                 let choice = model.liveLanguageChoice
                 let heard = model.liveSpokenLanguage
                 let s = model.settings
@@ -493,6 +497,8 @@ struct SubtitleMenu: View {
                     }
                 }
             }
+            Toggle(L("화면에 나오는 글자 번역 (간판·제목·메시지 등)"),
+                   isOn: Binding(get: { model.screenTextOn }, set: { if $0 != model.screenTextOn { model.toggleScreenText() } }))
             let audio = model.tracks.filter { $0.type == "audio" }
             if audio.count > 1 {
                 Section(L("음성 트랙")) {

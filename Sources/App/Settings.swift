@@ -152,8 +152,6 @@ final class AppSettings: ObservableObject {
     @Published var gridSize: Double { didSet { d.set(gridSize, forKey: "gridSize") } }
     @Published var subtitleFontSize: Double { didSet { d.set(subtitleFontSize, forKey: "subtitleFontSize") } }
     @Published var subtitleStyle: SubtitleStyle { didSet { d.set(subtitleStyle.rawValue, forKey: "subtitleStyle") } }
-    /// Playing a video with no subtitle starts making one, shown provisionally until it is finished.
-    @Published var autoTranscribeOnPlay: Bool { didSet { d.set(autoTranscribeOnPlay, forKey: "autoTranscribeOnPlay") } }
     /// Real-time captions in the target language (e.g. Korean) via Apple on-device translation.
     @Published var liveTranslateToTarget: Bool { didSet { d.set(liveTranslateToTarget, forKey: "liveTranslateToTarget") } }
     /// Language real-time captions are translated into ("" = the main translation language).
@@ -235,7 +233,6 @@ final class AppSettings: ObservableObject {
         gridSize = dbl("gridSize", 220)
         subtitleFontSize = dbl("subtitleFontSize", 28)
         subtitleStyle = SubtitleStyle(rawValue: s("subtitleStyle", "")) ?? .outline
-        autoTranscribeOnPlay = b("autoTranscribeOnPlay", true)
         liveTranslateToTarget = b("liveTranslateToTarget", true)
         liveTargetLanguage = s("liveTargetLanguage", "")
         liveShowOriginal = b("liveShowOriginal", false)

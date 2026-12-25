@@ -17,6 +17,7 @@ let coreSources = [
     "LiveSubtitle.swift",
     "Subtitles.swift",
     "SubtitleText.swift",
+    "SubtitleDraft.swift",
     "Whisper/TranscriptTypes.swift",
     "Whisper/TranscriptPostProcessor.swift",
     "Whisper/TranscriptQuality.swift",
