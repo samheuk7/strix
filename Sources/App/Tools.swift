@@ -417,10 +417,11 @@ enum Thumbnailer {
         }
     }
 
-    static func frame(of path: String, at time: Double, width: Int = 480, to out: URL) async -> Bool {
+    static func frame(of path: String, at time: Double, width: Int = 480, asShown: Bool = false, to out: URL) async -> Bool {
         guard let ff = Tools.ffmpeg else { return await nativeFrame(of: path, at: time, width: width, to: out) }
         let res = try? await runProcess(ff, ["-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-ss", String(format: "%.3f", time),
-                                             "-i", path, "-frames:v", "1", "-vf", "scale=\(width):-2", "-q:v", "4", out.path])
+                                             "-i", path, "-frames:v", "1", "-vf", asShown ? "scale=\(width):trunc(ow/dar/2)*2,setsar=1" : "scale=\(width):-2",
+                                             "-q:v", "4", out.path])
         return res?.status == 0
     }
 }

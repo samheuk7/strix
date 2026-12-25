@@ -280,13 +280,16 @@ final class PlayerModel: ObservableObject {
     /// Text found in the picture and its translation (shown over the video while on).
     @Published private(set) var screenTexts: [ScreenTextItem] = []
     @Published private(set) var screenTextOn = false
+    /// Shape of the picture the text was found in, to place the translations over it.
+    private(set) var screenPicture = CGSize.zero
     private var screenReader: ScreenTextReader?
 
     /// Reads and translates text that appears in the picture (into the real-time caption language).
     func toggleScreenText() {
         if screenTextOn { stopScreenText(); return }
         screenTextOn = true
-        let reader = ScreenTextReader(videoPath: video.path, settings: settings, onItems: { [weak self] items in
+        let reader = ScreenTextReader(videoPath: video.path, settings: settings, onItems: { [weak self] items, picture in
+            self?.screenPicture = picture
             self?.screenTexts = items
         }, onProblem: { [weak self] message in
             self?.flashStatus(message, seconds: 4)

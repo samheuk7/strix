@@ -22,7 +22,8 @@ struct ScreenTextItem: Identifiable, Equatable {
 @MainActor
 final class ScreenTextReader {
     private let settings: AppSettings
-    private let onItems: ([ScreenTextItem]) -> Void
+    /// The items, and the shape of the picture they were found in (as shown: turned upright, with real proportions).
+    private let onItems: ([ScreenTextItem], CGSize) -> Void
     private let onProblem: (String) -> Void
     private var loop: Task<Void, Never>?
     private var position = 0.0
@@ -36,7 +37,7 @@ final class ScreenTextReader {
     private var sessions: [String: [AnyObject]] = [:]
     private var missingPacks: Set<String> = []
 
-    init(videoPath: String, settings: AppSettings, onItems: @escaping ([ScreenTextItem]) -> Void,
+    init(videoPath: String, settings: AppSettings, onItems: @escaping ([ScreenTextItem], CGSize) -> Void,
          onProblem: @escaping (String) -> Void) {
         self.videoPath = videoPath
         self.settings = settings
@@ -68,7 +69,7 @@ final class ScreenTextReader {
             }
             let t = position
             lastRead = t
-            guard await Thumbnailer.frame(of: videoPath, at: t, width: 1280, to: frameURL),
+            guard await Thumbnailer.frame(of: videoPath, at: t, width: 1280, asShown: true, to: frameURL),
                   let image = NSImage(contentsOf: frameURL)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 continue
@@ -79,7 +80,7 @@ final class ScreenTextReader {
             if Task.isCancelled { break }
             // Moved far while reading: this frame is stale.
             if abs(position - t) > 4 { continue }
-            onItems(items)
+            onItems(items, CGSize(width: image.width, height: image.height))
         }
     }
 

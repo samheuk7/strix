@@ -26,6 +26,7 @@ let coreSources = [
     "JobModels.swift",
     "FolderOps.swift",
     "PaneSize.swift",
+    "ScreenTextPlacement.swift",
 ]
 
 // The other app files share Sources/App but aren't part of this test target: list them as excluded

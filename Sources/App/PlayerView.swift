@@ -78,7 +78,7 @@ struct PlayerContainer: View {
                     Color.black
                     EngineView(engine: model.engine)
                     if model.screenTextOn {
-                        ScreenTextOverlay(items: model.screenTexts, videoSize: CGSize(width: model.video.width, height: model.video.height))
+                        ScreenTextOverlay(items: model.screenTexts, picture: model.screenPicture)
                             .allowsHitTesting(false)
                     }
                     SubtitleOverlay(model: model, fontSize: scaledFontSize, horizontalPadding: subPadH, style: settings.subtitleStyle)
@@ -823,42 +823,52 @@ struct LiveLanguageBar: View {
 /// Translations of text found in the picture, each laid over the spot where the original text is.
 struct ScreenTextOverlay: View {
     let items: [ScreenTextItem]
-    /// The video's pixel size, to find where the picture sits inside the view (letterboxing).
-    let videoSize: CGSize
+    /// Shape of the picture, to find where it sits inside the view (letterboxing).
+    let picture: CGSize
 
     var body: some View {
         GeometryReader { geo in
-            let frame = Self.pictureRect(in: geo.size, video: videoSize)
-            ForEach(items) { item in
-                let r = CGRect(x: frame.minX + item.rect.minX * frame.width,
-                               y: frame.minY + item.rect.minY * frame.height,
-                               width: item.rect.width * frame.width,
-                               height: item.rect.height * frame.height)
-                Text(item.translated)
-                    .font(.system(size: max(11, min(28, r.height * 0.8)), weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.6)
-                    .padding(.horizontal, 4).padding(.vertical, 1)
-                    .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 4))
-                    .frame(minWidth: r.width, alignment: .leading)
-                    .fixedSize()
-                    .position(x: r.midX, y: r.midY)
-                    .help(item.original)
-                    .accessibilityLabel(L("화면 글자 \(item.original), 번역 \(item.translated)"))
+            let frame = ScreenTextPlacement.pictureRect(in: geo.size, video: picture)
+            ScreenTextLayout(boxes: items.map { ScreenTextPlacement.box($0.rect, in: frame) }, picture: frame) {
+                ForEach(items) { item in
+                    Text(item.translated)
+                        .font(.system(size: ScreenTextPlacement.fontSize(for: ScreenTextPlacement.box(item.rect, in: frame)),
+                                      weight: .semibold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.6)
+                        .padding(.horizontal, 4).padding(.vertical, 1)
+                        // Fills the whole spot of the original text, with the translation in the middle.
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 4))
+                        .help(item.original)
+                        .accessibilityLabel(L("화면 글자 \(item.original), 번역 \(item.translated)"))
+                }
             }
         }
         .environment(\.layoutDirection, .leftToRight)   // 화면 좌표는 언어와 관계없이 왼쪽 위 기준
     }
+}
 
-    /// Where an aspect-fit picture of `video` size sits inside `container`.
-    static func pictureRect(in container: CGSize, video: CGSize) -> CGRect {
-        guard video.width > 0, video.height > 0, container.width > 0, container.height > 0 else {
-            return CGRect(origin: .zero, size: container)
+/// Puts each label over its box; labels longer than the picture wrap.
+private struct ScreenTextLayout: Layout {
+    let boxes: [CGRect]
+    let picture: CGRect
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (label, box) in zip(subviews, boxes) {
+            var size = label.sizeThatFits(.unspecified)
+            if size.width > picture.width {
+                size = label.sizeThatFits(ProposedViewSize(width: picture.width, height: nil))
+            }
+            let f = ScreenTextPlacement.frame(for: box, label: size, in: picture)
+            label.place(at: CGPoint(x: bounds.minX + f.minX, y: bounds.minY + f.minY), anchor: .topLeading,
+                        proposal: ProposedViewSize(width: f.width, height: f.height))
         }
-        let scale = min(container.width / video.width, container.height / video.height)
-        let size = CGSize(width: video.width * scale, height: video.height * scale)
-        return CGRect(x: (container.width - size.width) / 2, y: (container.height - size.height) / 2,
-                      width: size.width, height: size.height)
     }
 }
