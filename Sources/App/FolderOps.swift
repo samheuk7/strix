@@ -95,7 +95,7 @@ enum FolderOps {
         let target = join(parentPath, name)
         guard !itemExists(target) else { throw FolderOpError.exists(name) }
         do { try FileManager.default.createDirectory(atPath: target, withIntermediateDirectories: false) }
-        catch { throw FolderOpError.system(error.localizedDescription) }
+        catch { throw FolderOpError.system(error.shownDescription) }
         return onDiskPath(target)
     }
 

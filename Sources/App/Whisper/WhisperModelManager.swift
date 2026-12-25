@@ -339,7 +339,7 @@ extension WhisperModelManager: URLSessionDownloadDelegate {
                     movedOK = true
                 }
             } catch {
-                moveErr = error.localizedDescription
+                moveErr = error.shownDescription
             }
         }
 
@@ -357,7 +357,7 @@ extension WhisperModelManager: URLSessionDownloadDelegate {
                     try fm.moveItem(at: staging, to: dest)
                 } catch {
                     try? fm.removeItem(at: staging)
-                    self.lastError = L("모델 저장 실패: \(error.localizedDescription)")
+                    self.lastError = L("모델 저장 실패: \(error.shownDescription)")
                 }
             } else if let moveErr {
                 self.lastError = moveErr
@@ -376,7 +376,7 @@ extension WhisperModelManager: URLSessionDownloadDelegate {
             self.tasks.removeValue(forKey: file)
             self.activeDownloads.removeValue(forKey: file)
             if !isCancelled {
-                self.lastError = L("다운로드 실패 (\(file)): \(error.localizedDescription)")
+                self.lastError = L("다운로드 실패 (\(file)): \(error.shownDescription)")
             }
             self.finalizePendingEssentialPackIfReady()
         }

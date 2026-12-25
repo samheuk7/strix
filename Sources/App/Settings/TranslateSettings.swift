@@ -161,7 +161,7 @@ struct TranslateSettings: View {
             error = models.isEmpty ? L("사용 가능한 모델이 없습니다.") : nil
         } catch {
             models = []
-            self.error = error.localizedDescription
+            self.error = error.shownDescription
         }
     }
 
@@ -178,7 +178,7 @@ struct TranslateSettings: View {
             let out = try await tr.translate(samples) { _, _ in }
             testResult = out.compactMap(\.translation).joined(separator: " / ") + String(format: L("  (%.1f초)"), Date().timeIntervalSince(start))
         } catch {
-            testResult = error.localizedDescription
+            testResult = error.shownDescription
         }
     }
 }
@@ -269,7 +269,7 @@ private struct OnDeviceTranslationStatusView: View {
                 }
             } catch {
                 await MainActor.run {
-                    installMessage = L("언어팩 설치가 취소되었거나 실패했습니다: \(error.localizedDescription)")
+                    installMessage = L("언어팩 설치가 취소되었거나 실패했습니다: \(error.shownDescription)")
                     installConfig = nil
                 }
             }

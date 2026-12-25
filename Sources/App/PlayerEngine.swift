@@ -336,7 +336,7 @@ final class AVEngine: PlayerEngine {
             DispatchQueue.main.async {
                 guard let self else { return }
                 if item.status == .failed {
-                    self.onFailure?(item.error?.localizedDescription ?? L("재생할 수 없는 형식"))
+                    self.onFailure?(item.error?.shownDescription ?? L("재생할 수 없는 형식"))
                 } else if item.status == .readyToPlay {
                     if start > 1 { self.player.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) }
                     self.player.playImmediately(atRate: self.desiredRate)

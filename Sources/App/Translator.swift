@@ -804,7 +804,7 @@ final class SubtitleTranslator: @unchecked Sendable {
                     } catch TranslationError.notInstalled {
                         throw TranslateError.onDevicePackNeeded(langCode, tgtCode)
                     } catch let err as TranslationError {
-                        throw TranslateError.onDeviceUnavailable(err.localizedDescription)
+                        throw TranslateError.onDeviceUnavailable(err.shownDescription)
                     }
                     var map: [Int: String] = [:]
                     map.reserveCapacity(responses.count)

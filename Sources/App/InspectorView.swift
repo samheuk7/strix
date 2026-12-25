@@ -421,7 +421,7 @@ struct VideoInspector: View {
                 reload()
                 summaryStatus = L("요약 및 챕터 \(res.chapters.count)개가 추가되었습니다.")
             } catch {
-                summaryStatus = error.localizedDescription
+                summaryStatus = error.shownDescription
             }
         }
     }

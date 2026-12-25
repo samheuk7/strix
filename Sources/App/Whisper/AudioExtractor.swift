@@ -182,7 +182,7 @@ enum AudioExtractor {
         }
         reader.add(output)
         guard reader.startReading() else {
-            throw TranscribeError.audioFailed(reader.error?.localizedDescription ?? L("오디오를 읽지 못했습니다."))
+            throw TranscribeError.audioFailed(reader.error?.shownDescription ?? L("오디오를 읽지 못했습니다."))
         }
         var pcm = Data()
         while let buffer = output.copyNextSampleBuffer() {
@@ -199,7 +199,7 @@ enum AudioExtractor {
             try Task.checkCancellation()
         }
         guard reader.status != .failed else {
-            throw TranscribeError.audioFailed(reader.error?.localizedDescription ?? L("오디오를 읽지 못했습니다."))
+            throw TranscribeError.audioFailed(reader.error?.shownDescription ?? L("오디오를 읽지 못했습니다."))
         }
         try MappedAudio.writeWav(pcm16: pcm, to: wav)
     }
@@ -331,7 +331,7 @@ enum AudioExtractor {
         }
         reader.add(output)
         guard reader.startReading() else {
-            throw TranscribeError.audioFailed(reader.error?.localizedDescription ?? L("AVAssetReader 시작 실패"))
+            throw TranscribeError.audioFailed(reader.error?.shownDescription ?? L("AVAssetReader 시작 실패"))
         }
 
         let tmp = wavURL.deletingLastPathComponent().appendingPathComponent("audio.tmp.wav")
@@ -403,7 +403,7 @@ enum AudioExtractor {
         try flushChunk()
 
         if reader.status == .failed {
-            throw TranscribeError.audioFailed(reader.error?.localizedDescription ?? L("네이티브 오디오 추출 실패"))
+            throw TranscribeError.audioFailed(reader.error?.shownDescription ?? L("네이티브 오디오 추출 실패"))
         }
         guard totalPCMBytes > 0 else { throw TranscribeError.noAudioTrack }
 

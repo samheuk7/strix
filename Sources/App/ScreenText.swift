@@ -181,7 +181,7 @@ final class ScreenTextReader {
                 } catch {
                     if Task.isCancelled { return [] }
                     sessions["\(source)>\(target)"] = nil   // a new session next time
-                    onProblem(error.localizedDescription)
+                    onProblem(error.shownDescription)
                     continue
                 }
                 for (i, raw) in texts where i < items.count {

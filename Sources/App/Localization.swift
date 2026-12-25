@@ -76,7 +76,7 @@ enum PlainMarks {
     nonisolated(unsafe) private static var known: [String: String] = [:]
     private static let marks: Set<Character> = ["·", "ㆍ", "・", ".", "。", "।", "۔"]
     private static let openers: Set<Character> = ["(", "（", "[", "“", "‘", "«", "„", "「", "『"]
-    private static let closers: Set<Character> = [")", "）", "]", "”", "’", "»", "“", "\"", "」", "』"]
+    private static let closers: Set<Character> = [")", "）", "]", "”", "’", "»", "«", "“", "\"", "」", "』"]
     /// 마침표까지가 한 낱말인 줄임말 (문장 끝이 아님)
     private static let abbreviations: Set<String> = [
         "approx", "min", "max", "sec", "etc", "vs", "ca", "sek", "maks", "usw", "bzw", "bijv", "esim", "ex", "es", "ör",
@@ -101,18 +101,27 @@ enum PlainMarks {
         }
     }
 
-    static func make(_ s: String, comma: String) -> String {
+    /// macOS와 도구가 보낸 문장, 저장해 둔 문구에서 마침표를 뺌. 파일 이름에 들어 있을 수 있는 가운뎃점은 그대로 둡니다.
+    static func withoutStops(_ s: String) -> String {
+        s.contains(where: marks.contains) ? make(s, comma: nil) : s
+    }
+
+    /// `comma`가 nil이면 가운뎃점은 바꾸지 않음
+    static func make(_ s: String, comma: String?) -> String {
         let c = Array(s)
         var out = ""
         var i = 0
         func skipSpaces() { while i < c.count, c[i] == " " { i += 1 } }
         while i < c.count {
             let ch = c[i]
-            if ch == "·" || ch == "ㆍ" || ch == "・" {
+            if let comma, ch == "·" || ch == "ㆍ" || ch == "・" {
                 while out.last == " " { out.removeLast() }
                 i += 1
                 skipSpaces()
                 if i > 0, !(out.isEmpty && c[0] == ch) { out += comma }
+            } else if ch == ".", i > 0, c[..<i].allSatisfy(\.isNumber), i + 1 < c.count, c[i + 1] == " " {
+                out += ")"   // 제목 번호: "1. 이름" → "1) 이름"
+                i += 1
             } else if ch == "。" || ch == "।" || ch == "۔" || (ch == "." && endsSentence(c, at: i)) {
                 i += 1
                 while i < c.count, closers.contains(c[i]) { out.append(c[i]); i += 1 }
@@ -128,7 +137,7 @@ enum PlainMarks {
     }
 
     private static func endsSentence(_ c: [Character], at i: Int) -> Bool {
-        guard i > 0, c[i - 1] != ".", !openers.contains(c[i - 1]) else { return false }
+        guard i > 0, c[i - 1] != ".", !["(", "（", "["].contains(c[i - 1]) else { return false }
         var next = i + 1
         while next < c.count, closers.contains(c[next]) { next += 1 }
         if next == c.count || c[next] == "\n" { return true }
@@ -136,12 +145,16 @@ enum PlainMarks {
         while next < c.count, c[next] == " " { next += 1 }
         let start = (c[..<i].lastIndex { $0.isWhitespace || openers.contains($0) } ?? -1) + 1
         let word = String(c[start..<i]).lowercased()
-        // 문구 맨 앞의 번호("1. 이름"), 한 글자 약자, 줄임말
-        if start == 0, word.allSatisfy(\.isNumber) { return false }
+        // 한 글자 약자, 줄임말
         if word.count == 1, word.first!.isLetter, word.unicodeScalars.allSatisfy({ $0.value < 0x1100 }) { return false }
         if abbreviations.contains(word) { return false }
         return next == c.count || !c[next].isLowercase
     }
+}
+
+extension Error {
+    /// 화면에 보여 줄 오류 설명 (마침표 없음)
+    var shownDescription: String { PlainMarks.withoutStops(localizedDescription) }
 }
 
 /// `L("영상 \(count)개")`의 문구. 끼워 넣은 값을 `{1}`, `{2}` …로 바꾼 한국어 원문이 번역 표의 키입니다("영상 {1}개").

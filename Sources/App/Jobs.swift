@@ -504,7 +504,7 @@ final class JobQueue: ObservableObject {
                 if Task.isCancelled {
                     self.update(job.id) { $0.state = .cancelled; $0.eta = nil }
                 } else {
-                    self.update(job.id) { $0.state = .failed; $0.error = error.localizedDescription; $0.eta = nil }
+                    self.update(job.id) { $0.state = .failed; $0.error = error.shownDescription; $0.eta = nil }
                 }
             }
             flag.pid = 0
@@ -554,7 +554,7 @@ final class JobQueue: ObservableObject {
                 if Task.isCancelled {
                     self.update(handoff.jobID) { $0.state = .cancelled; $0.eta = nil }
                 } else {
-                    self.update(handoff.jobID) { $0.state = .failed; $0.error = error.localizedDescription; $0.eta = nil }
+                    self.update(handoff.jobID) { $0.state = .failed; $0.error = error.shownDescription; $0.eta = nil }
                 }
             }
             self.postFlag.pid = 0
@@ -601,7 +601,7 @@ final class JobQueue: ObservableObject {
                 if Task.isCancelled {
                     self.update(job.id) { $0.state = .cancelled; $0.eta = nil }
                 } else {
-                    self.update(job.id) { $0.state = .failed; $0.error = error.localizedDescription; $0.eta = nil }
+                    self.update(job.id) { $0.state = .failed; $0.error = error.shownDescription; $0.eta = nil }
                 }
             }
             self.postFlag.pid = 0
@@ -691,6 +691,14 @@ final class JobQueue: ObservableObject {
     private func restore() {
         guard let d = UserDefaults.standard.data(forKey: "pendingJobs"),
               let list = try? JSONDecoder().decode([Job].self, from: d) else { return }
-        jobs = list.filter { library.video($0.videoID) != nil }
+        // 이전 버전이 저장한 문구에는 마침표와 가운뎃점이 남아 있음
+        func clean(_ text: String) -> String { PlainMarks.withoutStops(text.replacingOccurrences(of: " · ", with: ", ")) }
+        jobs = list.filter { library.video($0.videoID) != nil }.map { job in
+            var job = job
+            job.message = clean(job.message)
+            job.note = job.note.map(clean)
+            job.error = job.error.map(clean)
+            return job
+        }
     }
 }

@@ -437,7 +437,7 @@ final class LibraryStore: ObservableObject {
         } catch {
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = L("자막 저장 실패: \(error.localizedDescription)")
+            alert.messageText = L("자막 저장 실패: \(error.shownDescription)")
             alert.runModal()
         }
     }

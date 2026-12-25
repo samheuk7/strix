@@ -385,7 +385,7 @@ extension JobQueue {
                         shown = true
                     }
                 case .failure(let error):
-                    failures.append((target, error.localizedDescription))
+                    failures.append((target, error.shownDescription))
                 }
                 launch()
             }

@@ -72,7 +72,7 @@ extension AppModel {
                 moves += try FolderOps.moveVideo(v.path, into: destination)
                 library.keepFolder(v.folder)
             } catch {
-                failures.append("\(v.title): \(error.localizedDescription)")
+                failures.append("\(v.title): \(error.shownDescription)")
             }
         }
         finishMoves(moves)
@@ -85,7 +85,7 @@ extension AppModel {
             throw FolderOpError.system(L("이 폴더에는 라이브러리에 따로 추가한 폴더 ‘\(inner.name)’이(가) 있습니다. 먼저 라이브러리에서 제거하세요."))
         }
         do { try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil) }
-        catch { throw FolderOpError.system(L("휴지통으로 옮기지 못했습니다: \(error.localizedDescription)")) }
+        catch { throw FolderOpError.system(L("휴지통으로 옮기지 못했습니다: \(error.shownDescription)")) }
         FolderOps.markMissing(inside: path, db: db)
         library.keepFolder((path as NSString).deletingLastPathComponent)
         library.forgetFolder(path)
@@ -265,7 +265,7 @@ struct FolderEditSheet: View {
             }
             app.folderEdit = nil
         } catch {
-            errorText = error.localizedDescription
+            errorText = error.shownDescription
         }
     }
 }

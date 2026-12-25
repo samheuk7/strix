@@ -65,7 +65,7 @@ final class AppModel: ObservableObject {
             // Last resort: in-memory DB so the app still opens and can show the error (RootView's alert).
             db = try! Database(path: ":memory:")
             dbOpenError = L("라이브러리 파일을 열지 못했습니다. 지금은 빈 임시 라이브러리로 열려 있어서, 이번에 바꾸는 내용은 저장되지 않습니다.")
-                + "\n\n" + L("원인: \(error.localizedDescription)\n파일: \(AppPaths.database.path)") + "\n\n"
+                + "\n\n" + L("원인: \(error.shownDescription)\n파일: \(AppPaths.database.path)") + "\n\n"
                 + L("디스크 공간이나 권한을 확인한 뒤 Strix를 다시 열어 보세요. 그래도 안 되면 Strix를 종료하고 이 파일을 다른 곳으로 옮겨(백업) 두면, 다음 실행 때 새 라이브러리로 시작합니다.")
         }
         self.db = db

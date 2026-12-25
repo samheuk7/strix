@@ -59,13 +59,15 @@ struct LocalizationTests {
             ("· {1}회 재생", "{1}회 재생"),
             ("옮깁니다. 되돌릴 수 있습니다. (다음부터)", "옮깁니다\n되돌릴 수 있습니다\n(다음부터)"),
             ("옮기지 못했습니다.\n", "옮기지 못했습니다\n"),
-            ("1. 하드웨어", "1. 하드웨어"),
+            ("1. 하드웨어 (선택)", "1) 하드웨어 (선택)"),
             ("여유 메모리 %.1fGB, ffmpeg 7.1 (.bin)", "여유 메모리 %.1fGB, ffmpeg 7.1 (.bin)"),
             ("점(.)으로 시작", "점(.)으로 시작"),
             ("파일 검색 중...", "파일 검색 중..."),
+            ("Wähle „Werkzeuge“. Dann „Laden“.", "Wähle „Werkzeuge“\nDann „Laden“"),
             ("Several (e.g. gpt) work. Try it.", "Several (e.g. gpt) work\nTry it"),
         ] { #expect(PlainMarks.make(text, comma: ", ") == expected) }
         #expect(PlainMarks.make("字幕・翻訳です。次。", comma: "、") == "字幕、翻訳です\n次")
+        #expect(PlainMarks.withoutStops("The file “a·b.mp4” couldn’t be opened. Try again.") == "The file “a·b.mp4” couldn’t be opened\nTry again")
         // 끼워 넣은 값의 점은 그대로
         #expect(L("파일 · \("a·b. c.srt")") == "파일, a·b. c.srt")
     }
@@ -75,6 +77,7 @@ struct LocalizationTests {
             for text in Self.table(language).values {
                 let shown = PlainMarks.make(text, comma: ", ")
                 #expect(!shown.contains("·") && !shown.contains("。"), "\(language): \(text)")
+                #expect(!shown.hasSuffix(".") || shown.hasSuffix("..."), "\(language): \(text)")
                 #expect(shown.filter { $0 == "{" }.count == text.filter { $0 == "{" }.count, "\(language): \(text)")
             }
         }

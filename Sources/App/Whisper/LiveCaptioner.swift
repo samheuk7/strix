@@ -147,7 +147,7 @@ final class LiveCaptioner {
                 }
             }
         } catch {
-            onProblem(L("실시간 번역 실패: \(error.localizedDescription). 원문으로 보여 줍니다."))
+            onProblem(L("실시간 번역 실패: \(error.shownDescription). 원문으로 보여 줍니다."))
             translationSession = nil
         }
         return out
@@ -318,7 +318,7 @@ final class LiveCaptioner {
             } catch {
                 LiveLog.write(String(format: "piece %.1f–%.1f failed: ", range.start, range.end) + error.localizedDescription)
                 failures += 1
-                if failures == 3 { onProblem(L("실시간 자막을 만들지 못했습니다: \(error.localizedDescription)")) }
+                if failures == 3 { onProblem(L("실시간 자막을 만들지 못했습니다: \(error.shownDescription)")) }
                 if failures >= 3 { try? await Task.sleep(nanoseconds: 2_000_000_000) }
             }
             try? FileManager.default.removeItem(at: wav)

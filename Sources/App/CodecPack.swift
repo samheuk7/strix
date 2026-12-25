@@ -94,7 +94,7 @@ final class CodecPack: ObservableObject {
             } catch is CancellationError {
                 await MainActor.run { self?.refresh() }
             } catch {
-                await MainActor.run { self?.state = .failed(error.localizedDescription) }
+                await MainActor.run { self?.state = .failed(error.shownDescription) }
             }
         }
     }

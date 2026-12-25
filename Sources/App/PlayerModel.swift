@@ -502,7 +502,7 @@ final class PlayerModel: ObservableObject {
                     self.flashStatus(L("재번역 결과가 비어 있습니다"))
                 }
             } catch {
-                self.flashStatus(L("재번역 실패: \(error.localizedDescription)"), seconds: 3.0)
+                self.flashStatus(L("재번역 실패: \(error.shownDescription)"), seconds: 3.0)
             }
         }
     }
@@ -550,7 +550,7 @@ final class PlayerModel: ObservableObject {
                 self.bookmarks = self.library.bookmarks(for: vid)
                 self.flashStatus(L("AI 요약 + 챕터 \(res.chapters.count)개 생성 완료"), seconds: 3.0)
             } catch {
-                self?.flashStatus(L("AI 요약 실패: \(error.localizedDescription)"), seconds: 3.5)
+                self?.flashStatus(L("AI 요약 실패: \(error.shownDescription)"), seconds: 3.5)
             }
         }
     }
@@ -897,7 +897,7 @@ final class PlayerModel: ObservableObject {
             cuesDirty = false
             status = L("자막 저장됨")
         } catch {
-            errorMessage = L("자막 저장 실패: \(error.localizedDescription)")
+            errorMessage = L("자막 저장 실패: \(error.shownDescription)")
         }
     }
 
