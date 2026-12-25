@@ -919,3 +919,6 @@
 "하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Naponta egyszer és a könyvtár formátumának módosítása előtt automatikusan biztonsági mentés készül.";
 "라이브러리를 읽거나 저장하지 못했습니다" = "Nem sikerült olvasni vagy menteni a könyvtárat";
 "백업에서 되돌리지 못했습니다" = "Nem sikerült visszaállítani a biztonsági mentésből";
+"북마크" = "Könyvjelzők";
+"위로 옮기기" = "Mozgatás felfelé";
+"아래로 옮기기" = "Mozgatás lefelé";

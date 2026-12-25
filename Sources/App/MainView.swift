@@ -79,6 +79,7 @@ struct MainView: View {
     @State private var paneArea: CGSize = .zero
     @State private var sidebarWidth = PaneSize.sidebar.load()
     @State private var videoInfoHeight = PaneSize.videoInfo.load()
+    @State private var showsInspectorLayout = false
     @AppStorage("lastSettingsTab") private var lastSettingsTabRaw = SettingsSectionTab.power.rawValue
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
@@ -215,6 +216,15 @@ struct MainView: View {
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
                 Spacer()
+                Button { showsInspectorLayout.toggle() } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("표시할 항목"))
+                .help(L("표시할 항목"))
+                .popover(isPresented: $showsInspectorLayout, arrowEdge: .top) { InspectorLayoutEditor() }
                 Button {
                     withAnimation(.spring(duration: 0.25, bounce: 0.05)) {
                         showVideoInfo = false

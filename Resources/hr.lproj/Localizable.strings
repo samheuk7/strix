@@ -919,3 +919,6 @@
 "하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Sigurnosna kopija izrađuje se automatski jednom dnevno i prije promjene formata medijateke.";
 "라이브러리를 읽거나 저장하지 못했습니다" = "Čitanje ili spremanje medijateke nije uspjelo";
 "백업에서 되돌리지 못했습니다" = "Vraćanje iz sigurnosne kopije nije uspjelo";
+"북마크" = "Knjižne oznake";
+"위로 옮기기" = "Pomakni gore";
+"아래로 옮기기" = "Pomakni dolje";

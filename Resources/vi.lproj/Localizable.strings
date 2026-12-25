@@ -919,3 +919,6 @@
 "하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Tự động sao lưu mỗi ngày một lần và trước khi thay đổi định dạng thư viện.";
 "라이브러리를 읽거나 저장하지 못했습니다" = "Không thể đọc hoặc lưu thư viện";
 "백업에서 되돌리지 못했습니다" = "Không thể khôi phục từ bản sao lưu";
+"북마크" = "Dấu trang";
+"위로 옮기기" = "Chuyển lên";
+"아래로 옮기기" = "Chuyển xuống";

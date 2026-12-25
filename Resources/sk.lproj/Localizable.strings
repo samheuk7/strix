@@ -919,3 +919,6 @@
 "하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Zálohuje sa automaticky raz denne a pred zmenou formátu knižnice.";
 "라이브러리를 읽거나 저장하지 못했습니다" = "Čítanie alebo uloženie knižnice zlyhalo";
 "백업에서 되돌리지 못했습니다" = "Obnovenie zo zálohy zlyhalo";
+"북마크" = "Záložky";
+"위로 옮기기" = "Posunúť nahor";
+"아래로 옮기기" = "Posunúť nadol";

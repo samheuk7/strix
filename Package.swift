@@ -31,6 +31,7 @@ let coreSources = [
     "JobModels.swift",
     "FolderOps.swift",
     "PaneSize.swift",
+    "InspectorLayout.swift",
     "ScreenTextPlacement.swift",
 ]
 

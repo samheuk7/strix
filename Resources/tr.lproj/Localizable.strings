@@ -919,3 +919,6 @@
 "하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Günde bir kez ve arşiv biçimi değiştirilmeden önce otomatik olarak yedeklenir.";
 "라이브러리를 읽거나 저장하지 못했습니다" = "Arşiv okunamadı veya kaydedilemedi";
 "백업에서 되돌리지 못했습니다" = "Yedekten geri yüklenemedi";
+"북마크" = "Yer İşaretleri";
+"위로 옮기기" = "Yukarı Taşı";
+"아래로 옮기기" = "Aşağı Taşı";

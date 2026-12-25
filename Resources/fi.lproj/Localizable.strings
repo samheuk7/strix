@@ -919,3 +919,6 @@
 "하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Varmuuskopioidaan automaattisesti kerran päivässä ja ennen kirjaston muodon muuttamista.";
 "라이브러리를 읽거나 저장하지 못했습니다" = "Kirjaston lukeminen tai tallentaminen ei onnistunut";
 "백업에서 되돌리지 못했습니다" = "Varmuuskopiosta palauttaminen ei onnistunut";
+"북마크" = "Kirjanmerkit";
+"위로 옮기기" = "Siirrä ylös";
+"아래로 옮기기" = "Siirrä alas";

@@ -919,3 +919,6 @@
 "하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Säkerhetskopieras automatiskt en gång om dagen och innan biblioteksformatet ändras.";
 "라이브러리를 읽거나 저장하지 못했습니다" = "Det gick inte att läsa eller spara biblioteket";
 "백업에서 되돌리지 못했습니다" = "Det gick inte att återställa från säkerhetskopian";
+"북마크" = "Bokmärken";
+"위로 옮기기" = "Flytta upp";
+"아래로 옮기기" = "Flytta ned";

@@ -34,6 +34,8 @@ struct VideoInspector: View {
     @EnvironmentObject var jobs: JobQueue
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject private var playerHost: AppModel
+    @AppStorage(InspectorLayout.key) private var layout = InspectorLayout.standard
+    var widths = InspectorWidths()
     @State private var problems: [Int64: String] = [:]
     @State private var note = ""
     @State private var tagInput = ""
@@ -46,50 +48,40 @@ struct VideoInspector: View {
         GeometryReader { geo in
             let w = geo.size.width
             ScrollView {
-                if w >= 800 {
-                    HStack(alignment: .top, spacing: 10) {
-                        overviewColumn
-                            .frame(width: Self.overviewWidth)
-                        Divider()
-                        subtitleColumn
-                            .frame(maxWidth: .infinity)
-                        Divider()
-                        tagsAndNotesColumn
-                            .frame(width: Self.tagsWidth(in: w))
-                    }
-                    .padding(12)
-                } else if w >= 480 {
-                    HStack(alignment: .top, spacing: 14) {
+                let columns = layout.columns(limit: w >= 800 ? 3 : (w >= 480 ? 2 : 1), hasBookmarks: !marks.isEmpty)
+                let total = w - 24 - 21 * CGFloat(columns.count - 1)   // 바깥 여백과 경계선(1pt, 양옆 10pt)을 뺀 폭
+                let panes = InspectorLayout.panes(of: columns, saved: widths.saved, in: total)
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(Array(columns.enumerated()), id: \.element) { i, sections in
+                        let width = i < panes.count ? panes[i].width : nil
                         VStack(alignment: .leading, spacing: 10) {
-                            overviewColumn
-                            tagsAndNotesColumn
+                            ForEach(sections, id: \.self) { sectionView($0) }
                         }
-                        .frame(maxWidth: .infinity)
-                        Divider()
-                        subtitleColumn
-                            .frame(maxWidth: .infinity)
+                        .frame(width: width)
+                        .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
+                        if let width {
+                            PaneDivider(pane: panes[i].size, placement: .trailingEdge, total: total, length: Binding(
+                                get: { width },
+                                set: { widths[InspectorLayout.kind(of: sections)] = $0 }
+                            ))
+                        }
                     }
-                    .padding(12)
-                } else {
-                    VStack(alignment: .leading, spacing: 12) {
-                        overviewColumn
-                        subtitleColumn
-                        tagsAndNotesColumn
-                    }
-                    .padding(12)
                 }
+                .padding(12)
             }
         }
         .onAppear { note = video.note; reload() }
         .onChange(of: library.revision) { _, _ in reload() }
     }
 
-    /// 썸네일 옆에 재생 버튼 세 개가 한 줄로 들어가는 폭
-    private static let overviewWidth: CGFloat = 356
-
-    /// 태그 칸은 좁게 두고 남는 폭을 자막 칸에 줍니다 (자막 버튼이 한 줄로 들어가도록)
-    private static func tagsWidth(in total: CGFloat) -> CGFloat {
-        min(320, max(140, (total - overviewWidth) * 0.27))
+    @ViewBuilder private func sectionView(_ section: InspectorSection) -> some View {
+        switch section {
+        case .overview: overviewColumn
+        case .subtitles: subtitleColumn
+        case .tags: tagsSection
+        case .bookmarks: bookmarksSection
+        case .memo: memoSection
+        }
     }
 
     // MARK: Column 1 — Thumbnail, Play, Metadata
@@ -117,7 +109,7 @@ struct VideoInspector: View {
                 info(L("길이 / 크기"), "\(Fmt.time(video.duration)), \(Fmt.bytes(video.size))")
                 info(L("해상도 / 코덱"), "\(video.width > 0 ? "\(video.width)×\(video.height) \(video.resolutionLabel)" : "-"), \([video.vcodec, video.acodec].filter { !$0.isEmpty }.joined(separator: "/"))")
                 info(L("음성 / 재생"), L("트랙 \(video.audioTracks) · \(video.playCount > 0 ? L("\(video.playCount)회") : L("안 봄"))"))
-                info(L("경로"), video.folder)
+                info(L("경로"), video.folder, lines: 2)
             }
             .font(.caption2)
         }
@@ -256,10 +248,10 @@ struct VideoInspector: View {
                             return s.kindLabel
                         }()
                         HStack(spacing: 6) {
-                            Image(systemName: subIcon).font(.caption2).foregroundStyle(subColor)
-                            Text(languageName(s.lang.isEmpty ? "?" : s.lang)).font(.caption2.bold())
+                            Image(systemName: subIcon).font(.caption2).foregroundStyle(subColor).frame(width: 16)
+                            Text(languageName(s.lang.isEmpty ? "?" : s.lang)).font(.caption2.bold()).lineLimit(1)
                             Text(subTag)
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(.system(size: 10, weight: .semibold)).lineLimit(1)
                                 .padding(.horizontal, 5).padding(.vertical, 1)
                                 .background(Capsule().fill(subColor.opacity(0.14)))
                                 .foregroundStyle(subColor)
@@ -268,7 +260,7 @@ struct VideoInspector: View {
                                     .font(.caption2).foregroundStyle(.orange)
                                     .help(L("문제: \(p) — 재생 시 자동 선택에서 제외됩니다"))
                             }
-                            Spacer()
+                            Spacer(minLength: 0)
                             // 파일명 대신 폴더를 열어 파일을 보여 줍니다
                             Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.path)]) } label: { Image(systemName: "folder") }
                                 .buttonStyle(.borderless)
@@ -293,7 +285,7 @@ struct VideoInspector: View {
                                     reload()
                                 }
                             } label: { Image(systemName: "ellipsis.circle") }
-                                .menuStyle(.borderlessButton).frame(width: 22)
+                                .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 22)
                                 .accessibilityLabel(L("자막 메뉴"))
                         }
                     }
@@ -345,76 +337,79 @@ struct VideoInspector: View {
 
     // MARK: Column 3 — Tags, Bookmarks, Memo
 
-    private var tagsAndNotesColumn: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(L("태그")).font(.caption.bold()).foregroundStyle(.secondary)
-                if !video.tagIDs.isEmpty {
-                    FlowLayout(spacing: 5) {
-                        ForEach(library.tags.filter { video.tagIDs.contains($0.id) }) { t in
-                            HStack(spacing: 3) {
-                                Text(t.name)
-                                Button { library.removeTag(t.id, from: [video.id]) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
-                                    .buttonStyle(.plain)
-                                    .help(L("태그 빼기"))
-                                    .accessibilityLabel(L("\(t.name) 태그 빼기"))
-                            }
-                            .font(.caption2)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Capsule().fill(Color(hex: t.color).opacity(0.25)))
+    private var tagsSection: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(L("태그")).font(.caption.bold()).foregroundStyle(.secondary)
+            if !video.tagIDs.isEmpty {
+                FlowLayout(spacing: 5) {
+                    ForEach(library.tags.filter { video.tagIDs.contains($0.id) }) { t in
+                        HStack(spacing: 3) {
+                            Text(t.name)
+                            Button { library.removeTag(t.id, from: [video.id]) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
+                                .buttonStyle(.plain)
+                                .help(L("태그 빼기"))
+                                .accessibilityLabel(L("\(t.name) 태그 빼기"))
                         }
-                    }
-                }
-                TextField(L("태그 입력 후 Enter"), text: $tagInput)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                    .onSubmit {
-                        for name in tagInput.split(separator: ",") { library.addTag(named: String(name), to: [video.id]) }
-                        tagInput = ""
-                    }
-                let suggestions = library.tags.filter { !video.tagIDs.contains($0.id) && (tagInput.isEmpty || $0.name.localizedCaseInsensitiveContains(tagInput)) }.prefix(6)
-                if !suggestions.isEmpty {
-                    FlowLayout(spacing: 4) {
-                        ForEach(Array(suggestions)) { t in
-                            Button("+ \(t.name)") { library.addTag(named: t.name, to: [video.id]); tagInput = "" }
-                                .buttonStyle(.plain).font(.caption2).foregroundStyle(.secondary)
-                        }
+                        .font(.caption2)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(Color(hex: t.color).opacity(0.25)))
                     }
                 }
             }
+            TextField(L("태그 입력 후 Enter"), text: $tagInput)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.small)
+                .onSubmit {
+                    for name in tagInput.split(separator: ",") { library.addTag(named: String(name), to: [video.id]) }
+                    tagInput = ""
+                }
+            let suggestions = library.tags.filter { !video.tagIDs.contains($0.id) && (tagInput.isEmpty || $0.name.localizedCaseInsensitiveContains(tagInput)) }.prefix(6)
+            if !suggestions.isEmpty {
+                FlowLayout(spacing: 4) {
+                    ForEach(Array(suggestions)) { t in
+                        Button("+ \(t.name)") { library.addTag(named: t.name, to: [video.id]); tagInput = "" }
+                            .buttonStyle(.plain).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
 
-            if !marks.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L("북마크 / 챕터 (\(marks.count))")).font(.caption.bold()).foregroundStyle(.secondary)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(marks) { b in
-                                VStack(spacing: 2) {
-                                    AsyncThumb(url: AppPaths.bookmarkThumb(b.id))
-                                        .frame(width: 80, height: 45)
-                                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                                        .blur(radius: settings.blurThumbnails ? 10 : 0)
-                                    Text(b.title.isEmpty ? Fmt.time(b.time) : b.title)
-                                        .font(.caption2).lineLimit(1).frame(width: 80)
-                                }
-                                .onTapGesture { playerHost.play(video.id, start: b.time) }
-                                .contextMenu { Button(L("삭제"), role: .destructive) { library.deleteBookmark(b.id); reload() } }
-                            }
+    private var bookmarksSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L("북마크 / 챕터 (\(marks.count))")).font(.caption.bold()).foregroundStyle(.secondary)
+            if marks.isEmpty {
+                Text(L("북마크가 없습니다")).font(.caption2).foregroundStyle(.tertiary)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(marks) { b in
+                        VStack(spacing: 2) {
+                            AsyncThumb(url: AppPaths.bookmarkThumb(b.id))
+                                .frame(width: 80, height: 45)
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                .blur(radius: settings.blurThumbnails ? 10 : 0)
+                            Text(b.title.isEmpty ? Fmt.time(b.time) : b.title)
+                                .font(.caption2).lineLimit(1).frame(width: 80)
                         }
+                        .onTapGesture { playerHost.play(video.id, start: b.time) }
+                        .contextMenu { Button(L("삭제"), role: .destructive) { library.deleteBookmark(b.id); reload() } }
                     }
                 }
             }
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L("메모 / 요약")).font(.caption.bold()).foregroundStyle(.secondary)
-                TextEditor(text: $note)
-                    .font(.caption)
-                    .frame(minHeight: 46, maxHeight: 84)
-                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.secondary.opacity(0.22)))
-                    .onChange(of: note) { _, new in
-                        if new != video.note { library.setNote(video.id, new) }
-                    }
-            }
+    private var memoSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L("메모 / 요약")).font(.caption.bold()).foregroundStyle(.secondary)
+            TextEditor(text: $note)
+                .font(.caption)
+                .frame(minHeight: 46, maxHeight: 84)
+                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.secondary.opacity(0.22)))
+                .onChange(of: note) { _, new in
+                    if new != video.note { library.setNote(video.id, new) }
+                }
         }
     }
 
@@ -477,10 +472,82 @@ struct VideoInspector: View {
         }
     }
 
-    @ViewBuilder private func info(_ k: String, _ v: String) -> some View {
+    @ViewBuilder private func info(_ k: String, _ v: String, lines: Int = 1) -> some View {
         GridRow {
             Text(k).foregroundStyle(.secondary)
-            Text(v.isEmpty ? "-" : v).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+            Text(v.isEmpty ? "-" : v).lineLimit(lines).truncationMode(.middle).textSelection(.enabled)
+        }
+    }
+}
+
+/// 경계선을 끌어 정한 칸 폭. 0은 아직 정하지 않은 값(기본 폭)입니다.
+struct InspectorWidths: DynamicProperty {
+    @AppStorage(InspectorLayout.widthKey(.overview)) private var overview = 0.0
+    @AppStorage(InspectorLayout.widthKey(.subtitles)) private var subtitles = 0.0
+    @AppStorage(InspectorLayout.widthKey(.tags)) private var tags = 0.0
+
+    var saved: [InspectorSection: CGFloat] {
+        [.overview: CGFloat(overview), .subtitles: CGFloat(subtitles), .tags: CGFloat(tags)].filter { $0.value.isFinite && $0.value > 0 }
+    }
+
+    subscript(kind: InspectorSection) -> CGFloat {
+        get { saved[kind] ?? 0 }
+        nonmutating set {
+            switch kind {
+            case .overview: overview = Double(newValue)
+            case .subtitles: subtitles = Double(newValue)
+            default: tags = Double(newValue)
+            }
+        }
+    }
+
+    func reset() { overview = 0; subtitles = 0; tags = 0 }
+}
+
+/// 영상 정보에 보일 항목과 순서를 고르는 창
+struct InspectorLayoutEditor: View {
+    @AppStorage(InspectorLayout.key) private var layout = InspectorLayout.standard
+    var widths = InspectorWidths()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("표시할 항목")).font(.headline)
+            ForEach(layout.order, id: \.self) { section in
+                HStack(spacing: 6) {
+                    Toggle(title(section), isOn: Binding(
+                        get: { !layout.hidden.contains(section) },
+                        set: { layout.setShown(section, $0) }
+                    ))
+                    .disabled(!layout.canHide(section))
+                    Spacer(minLength: 16)
+                    moveButton(section, by: -1, icon: "chevron.up", name: L("위로 옮기기"))
+                    moveButton(section, by: 1, icon: "chevron.down", name: L("아래로 옮기기"))
+                }
+            }
+            Divider()
+            Button(L("초기화")) { layout = .standard; widths.reset() }
+                .controlSize(.small)
+                .disabled(layout == .standard && widths.saved.isEmpty)
+        }
+        .padding(14)
+        .frame(minWidth: 220)
+    }
+
+    private func moveButton(_ section: InspectorSection, by step: Int, icon: String, name: String) -> some View {
+        Button { layout.move(section, by: step) } label: { Image(systemName: icon) }
+            .buttonStyle(.borderless)
+            .disabled(!layout.canMove(section, by: step))
+            .help(name)
+            .accessibilityLabel("\(title(section)), \(name)")
+    }
+
+    private func title(_ section: InspectorSection) -> String {
+        switch section {
+        case .overview: return L("영상 정보")
+        case .subtitles: return L("자막")
+        case .tags: return L("태그")
+        case .bookmarks: return L("북마크")
+        case .memo: return L("메모 / 요약")
         }
     }
 }

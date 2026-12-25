@@ -919,3 +919,6 @@
 "하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Er wordt eenmaal per dag en vóór wijziging van de bibliotheekstructuur automatisch een reservekopie gemaakt.";
 "라이브러리를 읽거나 저장하지 못했습니다" = "Lezen of bewaren van de bibliotheek is mislukt";
 "백업에서 되돌리지 못했습니다" = "Terugzetten vanaf de reservekopie is mislukt";
+"북마크" = "Bladwijzers";
+"위로 옮기기" = "Omhoog";
+"아래로 옮기기" = "Omlaag";

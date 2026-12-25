@@ -919,3 +919,6 @@
 "하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Sauvegarde automatique une fois par jour et avant tout changement de format de la bibliothèque.";
 "라이브러리를 읽거나 저장하지 못했습니다" = "Impossible de lire ou d’enregistrer la bibliothèque";
 "백업에서 되돌리지 못했습니다" = "Impossible de restaurer depuis la sauvegarde";
+"북마크" = "Signets";
+"위로 옮기기" = "Monter";
+"아래로 옮기기" = "Descendre";
