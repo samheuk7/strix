@@ -28,7 +28,7 @@ extension JobQueue {
         if parts.isEmpty { parts.append(L("모든 작업 완료")) }
         if isDualLaneActive { parts.append(L("병렬 처리")) }
         if sleepAfterBatch { parts.append(L("완료 후 잠자기")) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -127,7 +127,7 @@ struct JobsToolbarTabs: View {
         case .onDevice: engine = L("온디바이스")
         case .openai: engine = L("외부 AI")
         }
-        return "\(engine) · \(settings.targetLanguagesLabel)"
+        return "\(engine), \(settings.targetLanguagesLabel)"
     }
 }
 
@@ -291,7 +291,7 @@ enum TopTabMenus {
     // MARK: ① 실행
 
     private static func buildRun(_ menu: NSMenu, jobs: JobQueue, settings: AppSettings) {
-        let eta = jobs.totalActiveETA.map { " · " + Fmt.eta($0) } ?? ""
+        let eta = jobs.totalActiveETA.map { ", " + Fmt.eta($0) } ?? ""
         menu.addItem(info(jobs.statusSummary + eta, icon: "list.bullet"))
         menu.addItem(.separator())
         menu.addItem(item(jobs.userPaused ? L("모든 작업 재개") : L("모든 작업 일시정지"),
@@ -382,7 +382,7 @@ enum TopTabMenus {
         menu.addItem(langItem)
         let extras = Array(settings.allTargetLanguages.dropFirst())
         if !extras.isEmpty {
-            menu.addItem(info(L("추가 언어: ") + extras.map(languageName).joined(separator: " · ")))
+            menu.addItem(info(L("추가 언어: ") + extras.map(languageName).joined(separator: ", ")))
         }
         menu.addItem(.separator())
         menu.addItem(openSettings(app, .translate, title: L("추가 언어 · 용어집 등 상세 설정…")))
@@ -481,7 +481,7 @@ private struct LiveBarRow: View {
         if paused { parts.append(L("일시정지")) }
         if !job.message.isEmpty { parts.append(job.message) }
         if let e = job.eta { parts.append(Fmt.eta(e)) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 }
 

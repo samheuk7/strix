@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "לביטול הנעילה של הספרייה שלך.";
-"NSDesktopFolderUsageDescription" = "להוספת סרטונים מתיקיית המכתבה לספרייה.";
-"NSDocumentsFolderUsageDescription" = "להוספת סרטונים מתיקיית המסמכים לספרייה.";
-"NSDownloadsFolderUsageDescription" = "להוספת סרטונים מתיקיית ההורדות לספרייה.";
-"NSRemovableVolumesUsageDescription" = "להוספת סרטונים מכוננים חיצוניים לספרייה.";
-"NSNetworkVolumesUsageDescription" = "להוספת סרטונים מכונני רשת לספרייה.";
+"NSFaceIDUsageDescription" = "לביטול הנעילה של הספרייה שלך";
+"NSDesktopFolderUsageDescription" = "להוספת סרטונים מתיקיית המכתבה לספרייה";
+"NSDocumentsFolderUsageDescription" = "להוספת סרטונים מתיקיית המסמכים לספרייה";
+"NSDownloadsFolderUsageDescription" = "להוספת סרטונים מתיקיית ההורדות לספרייה";
+"NSRemovableVolumesUsageDescription" = "להוספת סרטונים מכוננים חיצוניים לספרייה";
+"NSNetworkVolumesUsageDescription" = "להוספת סרטונים מכונני רשת לספרייה";

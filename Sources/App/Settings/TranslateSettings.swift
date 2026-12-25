@@ -89,7 +89,7 @@ struct TranslateSettings: View {
                     .padding(.vertical, 4)
                     if !settings.extraTargetLanguages.isEmpty {
                         HStack {
-                            Text(L("한 번의 작업으로 \(settings.allTargetLanguages.map(languageName).joined(separator: " · ")) 자막을 만듭니다 (영상이름.언어.srt). 이 Mac에서는 최대 \(settings.multiTranslateConcurrency)개 언어를 동시에 번역합니다."))
+                            Text(L("한 번의 작업으로 \(settings.allTargetLanguages.map(languageName).joined(separator: ", ")) 자막을 만듭니다 (영상이름.언어.srt). 이 Mac에서는 최대 \(settings.multiTranslateConcurrency)개 언어를 동시에 번역합니다."))
                                 .font(.caption).foregroundStyle(.secondary)
                             Spacer()
                             Button(L("모두 해제")) { settings.extraTargetLanguages = [] }.controlSize(.small)

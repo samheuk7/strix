@@ -219,7 +219,7 @@ struct SubtitleDuplicatesView: View {
                             }
                         } header: {
                             HStack {
-                                Text("\(g.videoTitle) · \(label(g.key))").lineLimit(1).truncationMode(.middle)
+                                Text("\(g.videoTitle), \(label(g.key))").lineLimit(1).truncationMode(.middle)
                                 Spacer()
                                 Button(L("이 영상만 정리")) { confirmGroup = g }
                             }
@@ -265,7 +265,7 @@ struct SubtitleDuplicatesView: View {
                     Text(c.sub.fileName).lineLimit(1).truncationMode(.middle)
                     Text(c.sub.kindLabel).font(.caption2).foregroundStyle(.secondary)
                 }
-                Text(c.reasons.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary)
+                Text(c.reasons.joined(separator: ", ")).font(.caption2).foregroundStyle(.secondary)
             }
             Spacer()
             Text(keep ? L("남길 자막") : L("삭제")).font(.caption.bold()).foregroundStyle(keep ? .green : .red)

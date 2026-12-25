@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "Feloldja a könyvtárát.";
-"NSDesktopFolderUsageDescription" = "Az Íróasztal mappában lévő videókat hozzáadja a könyvtárhoz.";
-"NSDocumentsFolderUsageDescription" = "A Dokumentumok mappában lévő videókat hozzáadja a könyvtárhoz.";
-"NSDownloadsFolderUsageDescription" = "A Letöltések mappában lévő videókat hozzáadja a könyvtárhoz.";
-"NSRemovableVolumesUsageDescription" = "A külső meghajtókon lévő videókat hozzáadja a könyvtárhoz.";
-"NSNetworkVolumesUsageDescription" = "A hálózati meghajtókon lévő videókat hozzáadja a könyvtárhoz.";
+"NSFaceIDUsageDescription" = "Feloldja a könyvtárát";
+"NSDesktopFolderUsageDescription" = "Az Íróasztal mappában lévő videókat hozzáadja a könyvtárhoz";
+"NSDocumentsFolderUsageDescription" = "A Dokumentumok mappában lévő videókat hozzáadja a könyvtárhoz";
+"NSDownloadsFolderUsageDescription" = "A Letöltések mappában lévő videókat hozzáadja a könyvtárhoz";
+"NSRemovableVolumesUsageDescription" = "A külső meghajtókon lévő videókat hozzáadja a könyvtárhoz";
+"NSNetworkVolumesUsageDescription" = "A hálózati meghajtókon lévő videókat hozzáadja a könyvtárhoz";

@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "Разблокирует вашу медиатеку.";
-"NSDesktopFolderUsageDescription" = "Добавляет в медиатеку видео из папки «Рабочий стол».";
-"NSDocumentsFolderUsageDescription" = "Добавляет в медиатеку видео из папки «Документы».";
-"NSDownloadsFolderUsageDescription" = "Добавляет в медиатеку видео из папки «Загрузки».";
-"NSRemovableVolumesUsageDescription" = "Добавляет в медиатеку видео с внешних дисков.";
-"NSNetworkVolumesUsageDescription" = "Добавляет в медиатеку видео с сетевых дисков.";
+"NSFaceIDUsageDescription" = "Разблокирует вашу медиатеку";
+"NSDesktopFolderUsageDescription" = "Добавляет в медиатеку видео из папки «Рабочий стол»";
+"NSDocumentsFolderUsageDescription" = "Добавляет в медиатеку видео из папки «Документы»";
+"NSDownloadsFolderUsageDescription" = "Добавляет в медиатеку видео из папки «Загрузки»";
+"NSRemovableVolumesUsageDescription" = "Добавляет в медиатеку видео с внешних дисков";
+"NSNetworkVolumesUsageDescription" = "Добавляет в медиатеку видео с сетевых дисков";

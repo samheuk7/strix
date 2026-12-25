@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "Odemkne vaši knihovnu.";
-"NSDesktopFolderUsageDescription" = "Přidá do knihovny videa ze složky Plocha.";
-"NSDocumentsFolderUsageDescription" = "Přidá do knihovny videa ze složky Dokumenty.";
-"NSDownloadsFolderUsageDescription" = "Přidá do knihovny videa ze složky Stahování.";
-"NSRemovableVolumesUsageDescription" = "Přidá do knihovny videa z externích disků.";
-"NSNetworkVolumesUsageDescription" = "Přidá do knihovny videa ze síťových disků.";
+"NSFaceIDUsageDescription" = "Odemkne vaši knihovnu";
+"NSDesktopFolderUsageDescription" = "Přidá do knihovny videa ze složky Plocha";
+"NSDocumentsFolderUsageDescription" = "Přidá do knihovny videa ze složky Dokumenty";
+"NSDownloadsFolderUsageDescription" = "Přidá do knihovny videa ze složky Stahování";
+"NSRemovableVolumesUsageDescription" = "Přidá do knihovny videa z externích disků";
+"NSNetworkVolumesUsageDescription" = "Přidá do knihovny videa ze síťových disků";

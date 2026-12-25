@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "Desbloca la vostra biblioteca.";
-"NSDesktopFolderUsageDescription" = "Afegeix a la biblioteca els vídeos de la carpeta Escriptori.";
-"NSDocumentsFolderUsageDescription" = "Afegeix a la biblioteca els vídeos de la carpeta Documents.";
-"NSDownloadsFolderUsageDescription" = "Afegeix a la biblioteca els vídeos de la carpeta Baixades.";
-"NSRemovableVolumesUsageDescription" = "Afegeix a la biblioteca els vídeos dels discos externs.";
-"NSNetworkVolumesUsageDescription" = "Afegeix a la biblioteca els vídeos dels discos de xarxa.";
+"NSFaceIDUsageDescription" = "Desbloca la vostra biblioteca";
+"NSDesktopFolderUsageDescription" = "Afegeix a la biblioteca els vídeos de la carpeta Escriptori";
+"NSDocumentsFolderUsageDescription" = "Afegeix a la biblioteca els vídeos de la carpeta Documents";
+"NSDownloadsFolderUsageDescription" = "Afegeix a la biblioteca els vídeos de la carpeta Baixades";
+"NSRemovableVolumesUsageDescription" = "Afegeix a la biblioteca els vídeos dels discos externs";
+"NSNetworkVolumesUsageDescription" = "Afegeix a la biblioteca els vídeos dels discos de xarxa";

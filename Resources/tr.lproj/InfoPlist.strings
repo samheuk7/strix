@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "Arşivinizin kilidini açar.";
-"NSDesktopFolderUsageDescription" = "Masaüstü klasöründeki videoları arşive ekler.";
-"NSDocumentsFolderUsageDescription" = "Belgeler klasöründeki videoları arşive ekler.";
-"NSDownloadsFolderUsageDescription" = "İndirilenler klasöründeki videoları arşive ekler.";
-"NSRemovableVolumesUsageDescription" = "Harici disklerdeki videoları arşive ekler.";
-"NSNetworkVolumesUsageDescription" = "Ağ disklerindeki videoları arşive ekler.";
+"NSFaceIDUsageDescription" = "Arşivinizin kilidini açar";
+"NSDesktopFolderUsageDescription" = "Masaüstü klasöründeki videoları arşive ekler";
+"NSDocumentsFolderUsageDescription" = "Belgeler klasöründeki videoları arşive ekler";
+"NSDownloadsFolderUsageDescription" = "İndirilenler klasöründeki videoları arşive ekler";
+"NSRemovableVolumesUsageDescription" = "Harici disklerdeki videoları arşive ekler";
+"NSNetworkVolumesUsageDescription" = "Ağ disklerindeki videoları arşive ekler";

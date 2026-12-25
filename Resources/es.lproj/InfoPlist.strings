@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "Desbloquea tu biblioteca.";
-"NSDesktopFolderUsageDescription" = "Añade a la biblioteca los vídeos de la carpeta Escritorio.";
-"NSDocumentsFolderUsageDescription" = "Añade a la biblioteca los vídeos de la carpeta Documentos.";
-"NSDownloadsFolderUsageDescription" = "Añade a la biblioteca los vídeos de la carpeta Descargas.";
-"NSRemovableVolumesUsageDescription" = "Añade a la biblioteca los vídeos de unidades externas.";
-"NSNetworkVolumesUsageDescription" = "Añade a la biblioteca los vídeos de unidades de red.";
+"NSFaceIDUsageDescription" = "Desbloquea tu biblioteca";
+"NSDesktopFolderUsageDescription" = "Añade a la biblioteca los vídeos de la carpeta Escritorio";
+"NSDocumentsFolderUsageDescription" = "Añade a la biblioteca los vídeos de la carpeta Documentos";
+"NSDownloadsFolderUsageDescription" = "Añade a la biblioteca los vídeos de la carpeta Descargas";
+"NSRemovableVolumesUsageDescription" = "Añade a la biblioteca los vídeos de unidades externas";
+"NSNetworkVolumesUsageDescription" = "Añade a la biblioteca los vídeos de unidades de red";

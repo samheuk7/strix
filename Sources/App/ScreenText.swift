@@ -184,7 +184,8 @@ final class ScreenTextReader {
                     onProblem(error.localizedDescription)
                     continue
                 }
-                for (i, text) in texts where i < items.count {
+                for (i, raw) in texts where i < items.count {
+                    let text = SubtitleText.withoutStops(raw)
                     items[i].translated = text
                     translations[items[i].original] = text
                 }

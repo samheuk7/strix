@@ -122,7 +122,7 @@ extension JobQueue {
         tr.cleanup()
         announceFinishedSubtitle(videoID: video.id, path: finishedPath)
         update(job.id) {
-            $0.note = (result.warning == nil ? L("자막 생성 완료") : L("자막 확인 필요")) + " (\(languageName(result.language)) · \(engineLabel))"
+            $0.note = (result.warning == nil ? L("자막 생성 완료") : L("자막 확인 필요")) + " (\(languageName(result.language)), \(engineLabel))"
         }
         if settings.enableAdCut, settings.autoCutAdsAfterTranscribe {
             enqueueCutAds([video.id])
@@ -402,8 +402,8 @@ extension JobQueue {
         } else if ok.count > 1 {
             NotificationCenter.default.post(name: .strixSubtitleReady, object: video.id)
         }
-        let names = ok.map(languageName).joined(separator: "·")
-        let failNote = failures.isEmpty ? "" : L(" · 실패: ") + failures.map { languageName($0.0) }.joined(separator: "·")
+        let names = ok.map(languageName).joined(separator: ", ")
+        let failNote = failures.isEmpty ? "" : L(" · 실패: ") + failures.map { languageName($0.0) }.joined(separator: ", ")
         update(jobID) {
             $0.note = L("\(cat.title) 완료 (\(names) · \(badge))\(failNote)")
             if !failures.isEmpty {

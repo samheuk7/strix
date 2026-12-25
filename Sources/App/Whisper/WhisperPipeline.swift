@@ -223,7 +223,7 @@ final class Transcriber: @unchecked Sendable {
                 let rate = (processedBefore + winDur * winFrac) / max(1.0, elapsed)
                 let eta = rate > 0.05 ? max(0, (totalSpeech - done) / rate) : nil
                 let speedStr = rate >= 0.2 ? String(format: L(" · %.1f배속"), rate) : ""
-                let snippet = preview.line.isEmpty ? "" : " · 「\(preview.line)」"
+                let snippet = preview.line.isEmpty ? "" : ", 「\(preview.line)」"
                 progress(TranscribeProgress(
                     fraction: 0.08 + 0.89 * min(1.0, done / totalSpeech),
                     message: L("음성 인식 (\(idx + 1)/\(totalWindows)\(speedStr))\(snippet)"),

@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "用于解锁您的资料库。";
-"NSDesktopFolderUsageDescription" = "将“桌面”文件夹中的视频添加到资料库。";
-"NSDocumentsFolderUsageDescription" = "将“文稿”文件夹中的视频添加到资料库。";
-"NSDownloadsFolderUsageDescription" = "将“下载”文件夹中的视频添加到资料库。";
-"NSRemovableVolumesUsageDescription" = "将外置驱动器上的视频添加到资料库。";
-"NSNetworkVolumesUsageDescription" = "将网络驱动器上的视频添加到资料库。";
+"NSFaceIDUsageDescription" = "用于解锁您的资料库";
+"NSDesktopFolderUsageDescription" = "将“桌面”文件夹中的视频添加到资料库";
+"NSDocumentsFolderUsageDescription" = "将“文稿”文件夹中的视频添加到资料库";
+"NSDownloadsFolderUsageDescription" = "将“下载”文件夹中的视频添加到资料库";
+"NSRemovableVolumesUsageDescription" = "将外置驱动器上的视频添加到资料库";
+"NSNetworkVolumesUsageDescription" = "将网络驱动器上的视频添加到资料库";

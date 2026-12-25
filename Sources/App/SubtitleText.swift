@@ -48,6 +48,44 @@ enum SubtitleText {
         return last.isLetter && first.isLowercase
     }
 
+    private static let middleDots: Set<Character> = ["·", "ㆍ", "・", "･", "‧", "∙"]
+    private static let closers: Set<Character> = ["\"", "'", "”", "’", ")", "）", "]", "】", "」", "』", "»"]
+
+    /// A translation without full stops and middle dots. Kept: dots inside numbers, file names and addresses
+    /// (3.5, strix.app), "...", initials (U.S., J. Smith) and the number that starts a list line ("1. ").
+    static func withoutStops(_ text: String) -> String {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+            let c = Array(line)
+            var out = ""
+            for i in c.indices {
+                if middleDots.contains(c[i]) || c[i] == "。" { out.append(" "); continue }
+                if c[i] == ".", isFullStop(c, at: i) { continue }
+                out.append(c[i])
+            }
+            guard out != String(line) else { return out }
+            // No doubled spaces, and none left in front of a closing quote or another mark.
+            out = out.split(separator: " ").joined(separator: " ")
+            return out.replacing(#/ +(["”’)）\]】」』»!?！？,、，](?:\s|$))/#) { String($0.output.1) }
+        }
+        let result = lines.joined(separator: "\n")
+        return result.contains { !$0.isWhitespace } ? result : text
+    }
+
+    private static func isFullStop(_ c: [Character], at i: Int) -> Bool {
+        if i > 0, c[i - 1] == "." { return false }
+        if i + 1 < c.count, c[i + 1] == "." { return false }
+        var next = i + 1
+        while next < c.count, closers.contains(c[next]) { next += 1 }
+        guard next == c.count || c[next].isWhitespace else { return false }
+        let start = (c[..<i].lastIndex { $0.isWhitespace || "\"'“‘(（[".contains($0) } ?? -1) + 1
+        let word = c[start..<i]
+        let more = c[next...].contains { !$0.isWhitespace }
+        if start == 0, more, !word.isEmpty, word.allSatisfy(\.isNumber) { return false }
+        let parts = word.split(separator: ".", omittingEmptySubsequences: false)
+        let initials = !word.isEmpty && parts.allSatisfy { $0.count == 1 && $0.allSatisfy { $0.isLetter && $0.isASCII } }
+        return !(initials && (more || parts.count > 1))
+    }
+
     struct Unit {
         var range: Range<Int>
         var cue: Cue

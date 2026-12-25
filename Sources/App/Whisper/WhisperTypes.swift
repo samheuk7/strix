@@ -281,7 +281,7 @@ struct WhisperModel: Identifiable, Hashable, Sendable {
         }
         let q = quant.isQuantized ? " \(quant.rawValue)" : ""
         let en = englishOnly ? L(" (영어 전용)") : ""
-        return "\(fam)\(q)\(en) · \(size)"
+        return "\(fam)\(q)\(en), \(size)"
     }
 }
 

@@ -140,7 +140,7 @@ final class LiveCaptioner {
         do {
             for response in try await session.translations(from: requests) {
                 guard let i = response.clientIdentifier.flatMap(Int.init), i < out.count else { continue }
-                out[i].text = (tagPrefix[i] ?? "") + response.targetText
+                out[i].text = (tagPrefix[i] ?? "") + SubtitleText.withoutStops(response.targetText)
                 // Both: the translation on top, the original line under it.
                 if settings.liveShowOriginal {
                     out[i].text += "\n" + SubtitleText.flatten(SoundTags.strip(cues[i].text))

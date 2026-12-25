@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "Menyahkunci pustaka anda.";
-"NSDesktopFolderUsageDescription" = "Menambah video dalam folder Desktop ke pustaka.";
-"NSDocumentsFolderUsageDescription" = "Menambah video dalam folder Dokumen ke pustaka.";
-"NSDownloadsFolderUsageDescription" = "Menambah video dalam folder Muat Turun ke pustaka.";
-"NSRemovableVolumesUsageDescription" = "Menambah video pada pemacu luaran ke pustaka.";
-"NSNetworkVolumesUsageDescription" = "Menambah video pada pemacu rangkaian ke pustaka.";
+"NSFaceIDUsageDescription" = "Menyahkunci pustaka anda";
+"NSDesktopFolderUsageDescription" = "Menambah video dalam folder Desktop ke pustaka";
+"NSDocumentsFolderUsageDescription" = "Menambah video dalam folder Dokumen ke pustaka";
+"NSDownloadsFolderUsageDescription" = "Menambah video dalam folder Muat Turun ke pustaka";
+"NSRemovableVolumesUsageDescription" = "Menambah video pada pemacu luaran ke pustaka";
+"NSNetworkVolumesUsageDescription" = "Menambah video pada pemacu rangkaian ke pustaka";

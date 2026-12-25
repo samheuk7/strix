@@ -19,7 +19,7 @@ struct TrackInfo: Identifiable, Hashable {
     var selected: Bool
     var label: String {
         let parts = [title, lang.isEmpty ? nil : languageName(lang), codec.isEmpty ? nil : codec.uppercased()].compactMap { $0 }.filter { !$0.isEmpty }
-        return parts.isEmpty ? L("트랙 \(id)") : parts.joined(separator: " · ")
+        return parts.isEmpty ? L("트랙 \(id)") : parts.joined(separator: ", ")
     }
 }
 

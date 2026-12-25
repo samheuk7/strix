@@ -77,4 +77,23 @@ struct SubtitleTextTests {
         let noSpaces = { (s: String) in s.filter { !$0.isWhitespace } }
         #expect(noSpaces(pieces.joined()) == noSpaces(translation))
     }
+
+    @Test func translationsHaveNoFullStopsOrMiddleDots() {
+        for (text, expected) in [
+            ("안녕하세요. 반갑습니다.", "안녕하세요 반갑습니다"),
+            ("사과ㆍ배 · 감", "사과 배 감"),
+            ("그는 \"가자.\" 라고 했다.", "그는 \"가자\" 라고 했다"),
+            ("첫 줄.\n둘째 줄.", "첫 줄\n둘째 줄"),
+            ("行こう。「はい。」", "行こう 「はい」"),
+            ("정말요?! 네!", "정말요?! 네!"),
+        ] { #expect(SubtitleText.withoutStops(text) == expected) }
+    }
+
+    @Test func otherDotsStay() {
+        for text in ["버전 3.5 입니다", "strix.app 을 열어", "www.example.com/a.html", "글쎄...", "음... 네", "U.S. 대사관", "J. Smith 씨", "1. 준비", ".", "그냥  두 칸"] {
+            #expect(SubtitleText.withoutStops(text) == text)
+        }
+        #expect(SubtitleText.withoutStops("값은 3.5.") == "값은 3.5")
+        #expect(SubtitleText.withoutStops("example.com.") == "example.com")
+    }
 }

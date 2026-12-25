@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "Déverrouille votre bibliothèque.";
-"NSDesktopFolderUsageDescription" = "Ajoute à la bibliothèque les vidéos du dossier Bureau.";
-"NSDocumentsFolderUsageDescription" = "Ajoute à la bibliothèque les vidéos du dossier Documents.";
-"NSDownloadsFolderUsageDescription" = "Ajoute à la bibliothèque les vidéos du dossier Téléchargements.";
-"NSRemovableVolumesUsageDescription" = "Ajoute à la bibliothèque les vidéos des disques externes.";
-"NSNetworkVolumesUsageDescription" = "Ajoute à la bibliothèque les vidéos des disques réseau.";
+"NSFaceIDUsageDescription" = "Déverrouille votre bibliothèque";
+"NSDesktopFolderUsageDescription" = "Ajoute à la bibliothèque les vidéos du dossier Bureau";
+"NSDocumentsFolderUsageDescription" = "Ajoute à la bibliothèque les vidéos du dossier Documents";
+"NSDownloadsFolderUsageDescription" = "Ajoute à la bibliothèque les vidéos du dossier Téléchargements";
+"NSRemovableVolumesUsageDescription" = "Ajoute à la bibliothèque les vidéos des disques externes";
+"NSNetworkVolumesUsageDescription" = "Ajoute à la bibliothèque les vidéos des disques réseau";

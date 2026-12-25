@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "Otključava vašu medijateku.";
-"NSDesktopFolderUsageDescription" = "Dodaje videozapise iz mape Radna površina u medijateku.";
-"NSDocumentsFolderUsageDescription" = "Dodaje videozapise iz mape Dokumenti u medijateku.";
-"NSDownloadsFolderUsageDescription" = "Dodaje videozapise iz mape Preuzimanja u medijateku.";
-"NSRemovableVolumesUsageDescription" = "Dodaje videozapise s vanjskih diskova u medijateku.";
-"NSNetworkVolumesUsageDescription" = "Dodaje videozapise s mrežnih diskova u medijateku.";
+"NSFaceIDUsageDescription" = "Otključava vašu medijateku";
+"NSDesktopFolderUsageDescription" = "Dodaje videozapise iz mape Radna površina u medijateku";
+"NSDocumentsFolderUsageDescription" = "Dodaje videozapise iz mape Dokumenti u medijateku";
+"NSDownloadsFolderUsageDescription" = "Dodaje videozapise iz mape Preuzimanja u medijateku";
+"NSRemovableVolumesUsageDescription" = "Dodaje videozapise s vanjskih diskova u medijateku";
+"NSNetworkVolumesUsageDescription" = "Dodaje videozapise s mrežnih diskova u medijateku";

@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "Membuka kunci perpustakaan Anda.";
-"NSDesktopFolderUsageDescription" = "Menambahkan video di folder Desktop ke perpustakaan.";
-"NSDocumentsFolderUsageDescription" = "Menambahkan video di folder Dokumen ke perpustakaan.";
-"NSDownloadsFolderUsageDescription" = "Menambahkan video di folder Unduhan ke perpustakaan.";
-"NSRemovableVolumesUsageDescription" = "Menambahkan video di drive eksternal ke perpustakaan.";
-"NSNetworkVolumesUsageDescription" = "Menambahkan video di drive jaringan ke perpustakaan.";
+"NSFaceIDUsageDescription" = "Membuka kunci perpustakaan Anda";
+"NSDesktopFolderUsageDescription" = "Menambahkan video di folder Desktop ke perpustakaan";
+"NSDocumentsFolderUsageDescription" = "Menambahkan video di folder Dokumen ke perpustakaan";
+"NSDownloadsFolderUsageDescription" = "Menambahkan video di folder Unduhan ke perpustakaan";
+"NSRemovableVolumesUsageDescription" = "Menambahkan video di drive eksternal ke perpustakaan";
+"NSNetworkVolumesUsageDescription" = "Menambahkan video di drive jaringan ke perpustakaan";

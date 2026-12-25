@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "Låser opp biblioteket ditt.";
-"NSDesktopFolderUsageDescription" = "Legger til videoer i Skrivebord-mappen i biblioteket.";
-"NSDocumentsFolderUsageDescription" = "Legger til videoer i Dokumenter-mappen i biblioteket.";
-"NSDownloadsFolderUsageDescription" = "Legger til videoer i Nedlastinger-mappen i biblioteket.";
-"NSRemovableVolumesUsageDescription" = "Legger til videoer på eksterne disker i biblioteket.";
-"NSNetworkVolumesUsageDescription" = "Legger til videoer på nettverksdisker i biblioteket.";
+"NSFaceIDUsageDescription" = "Låser opp biblioteket ditt";
+"NSDesktopFolderUsageDescription" = "Legger til videoer i Skrivebord-mappen i biblioteket";
+"NSDocumentsFolderUsageDescription" = "Legger til videoer i Dokumenter-mappen i biblioteket";
+"NSDownloadsFolderUsageDescription" = "Legger til videoer i Nedlastinger-mappen i biblioteket";
+"NSRemovableVolumesUsageDescription" = "Legger til videoer på eksterne disker i biblioteket";
+"NSNetworkVolumesUsageDescription" = "Legger til videoer på nettverksdisker i biblioteket";

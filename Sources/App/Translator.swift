@@ -452,8 +452,18 @@ final class SubtitleTranslator: @unchecked Sendable {
         return p
     }
 
+    /// Translates every line. The translations come without full stops and middle dots.
     func translate(_ cues: [Cue], progress: @escaping @Sendable (Double, String) -> Void,
                    pauseGate: @escaping @Sendable () async throws -> Void = {}) async throws -> [Cue] {
+        try await translateLines(cues, progress: progress, pauseGate: pauseGate).map { cue in
+            var cue = cue
+            cue.translation = cue.translation.map(SubtitleText.withoutStops)
+            return cue
+        }
+    }
+
+    private func translateLines(_ cues: [Cue], progress: @escaping @Sendable (Double, String) -> Void,
+                                pauseGate: @escaping @Sendable () async throws -> Void) async throws -> [Cue] {
         if options.provider == .onDevice {
             // Translate whole sentences (fragments split across cues read awkwardly), then spread the
             // result back over the original cue timings.
@@ -843,7 +853,7 @@ final class SubtitleTranslator: @unchecked Sendable {
                 let elapsed = Date().timeIntervalSince(start)
                 let rate = Double(doneThisRun) / max(0.2, elapsed)
                 let eta = rate > 0 ? Double(n - done) / rate : 0
-                let langTag = isMultilingual ? " · \(languageName(langCode))" : ""
+                let langTag = isMultilingual ? ", \(languageName(langCode))" : ""
                 progress(Double(done) / Double(max(1, n)), L("[온디바이스 번역\(langTag)] \(done)/\(n) \(Fmt.eta(eta))"))
                 pos = end
             }

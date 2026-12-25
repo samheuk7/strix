@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "Відмикає вашу медіатеку.";
-"NSDesktopFolderUsageDescription" = "Додає до медіатеки відео з папки «Робочий стіл».";
-"NSDocumentsFolderUsageDescription" = "Додає до медіатеки відео з папки «Документи».";
-"NSDownloadsFolderUsageDescription" = "Додає до медіатеки відео з папки «Викачане».";
-"NSRemovableVolumesUsageDescription" = "Додає до медіатеки відео із зовнішніх дисків.";
-"NSNetworkVolumesUsageDescription" = "Додає до медіатеки відео з мережевих дисків.";
+"NSFaceIDUsageDescription" = "Відмикає вашу медіатеку";
+"NSDesktopFolderUsageDescription" = "Додає до медіатеки відео з папки «Робочий стіл»";
+"NSDocumentsFolderUsageDescription" = "Додає до медіатеки відео з папки «Документи»";
+"NSDownloadsFolderUsageDescription" = "Додає до медіатеки відео з папки «Викачане»";
+"NSRemovableVolumesUsageDescription" = "Додає до медіатеки відео із зовнішніх дисків";
+"NSNetworkVolumesUsageDescription" = "Додає до медіатеки відео з мережевих дисків";

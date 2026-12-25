@@ -69,6 +69,81 @@ struct StringTables {
     }
 }
 
+/// 앱 문구에는 마침표와 가운뎃점을 쓰지 않음. 가운뎃점 자리에는 쉼표를 넣고, 뒤에 문장이 더 있는 마침표는 줄바꿈으로 바꿉니다.
+/// 값을 끼워 넣기 전의 문구에만 적용하므로 파일 이름, 주소, 숫자처럼 끼워 넣은 값은 바뀌지 않습니다.
+enum PlainMarks {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var known: [String: String] = [:]
+    private static let marks: Set<Character> = ["·", "ㆍ", "・", ".", "。", "।", "۔"]
+    private static let openers: Set<Character> = ["(", "（", "[", "“", "‘", "«", "„", "「", "『"]
+    private static let closers: Set<Character> = [")", "）", "]", "”", "’", "»", "“", "\"", "」", "』"]
+    /// 마침표까지가 한 낱말인 줄임말 (문장 끝이 아님)
+    private static let abbreviations: Set<String> = [
+        "approx", "min", "max", "sec", "etc", "vs", "ca", "sek", "maks", "usw", "bzw", "bijv", "esim", "ex", "es", "ör",
+        "np", "npr", "napr", "např", "pl", "kb", "pr", "f.eks", "t.ex", "e.g", "i.e", "π.χ", "δ", "г", "р", "вкл", "से", "मि", "घं",
+    ]
+
+    static func text(_ s: String) -> String {
+        guard s.contains(where: marks.contains) else { return s }
+        lock.lock()
+        defer { lock.unlock() }
+        if let hit = known[s] { return hit }
+        let made = make(s, comma: comma(for: AppLanguage.base(AppLanguage.code)))
+        known[s] = made
+        return made
+    }
+
+    static func comma(for language: String) -> String {
+        switch language {
+        case "ja", "zh": return "、"
+        case "ar", "fa", "ur": return "، "
+        default: return ", "
+        }
+    }
+
+    static func make(_ s: String, comma: String) -> String {
+        let c = Array(s)
+        var out = ""
+        var i = 0
+        func skipSpaces() { while i < c.count, c[i] == " " { i += 1 } }
+        while i < c.count {
+            let ch = c[i]
+            if ch == "·" || ch == "ㆍ" || ch == "・" {
+                while out.last == " " { out.removeLast() }
+                i += 1
+                skipSpaces()
+                if i > 0, !(out.isEmpty && c[0] == ch) { out += comma }
+            } else if ch == "。" || ch == "।" || ch == "۔" || (ch == "." && endsSentence(c, at: i)) {
+                i += 1
+                while i < c.count, closers.contains(c[i]) { out.append(c[i]); i += 1 }
+                let end = i
+                skipSpaces()
+                if i == c.count { out += String(c[end...]) } else if c[i] != "\n" { out += "\n" }
+            } else {
+                out.append(ch)
+                i += 1
+            }
+        }
+        return out
+    }
+
+    private static func endsSentence(_ c: [Character], at i: Int) -> Bool {
+        guard i > 0, c[i - 1] != ".", !openers.contains(c[i - 1]) else { return false }
+        var next = i + 1
+        while next < c.count, closers.contains(c[next]) { next += 1 }
+        if next == c.count || c[next] == "\n" { return true }
+        guard c[next] == " " else { return false }
+        while next < c.count, c[next] == " " { next += 1 }
+        let start = (c[..<i].lastIndex { $0.isWhitespace || openers.contains($0) } ?? -1) + 1
+        let word = String(c[start..<i]).lowercased()
+        // 문구 맨 앞의 번호("1. 이름"), 한 글자 약자, 줄임말
+        if start == 0, word.allSatisfy(\.isNumber) { return false }
+        if word.count == 1, word.first!.isLetter, word.unicodeScalars.allSatisfy({ $0.value < 0x1100 }) { return false }
+        if abbreviations.contains(word) { return false }
+        return next == c.count || !c[next].isLowercase
+    }
+}
+
 /// `L("영상 \(count)개")`의 문구. 끼워 넣은 값을 `{1}`, `{2}` …로 바꾼 한국어 원문이 번역 표의 키입니다("영상 {1}개").
 struct LocalizedText: ExpressibleByStringInterpolation {
     var key: String
@@ -99,8 +174,8 @@ struct LocalizedText: ExpressibleByStringInterpolation {
 /// 화면 문구를 앱 언어로 바꿈. 새 문구는 `L("한국어 원문")`으로 쓰고 `Resources/*.lproj/Localizable.strings`에 번역을 추가합니다.
 /// 빠진 번역은 `scripts/check-localization.py`로 찾습니다.
 func L(_ text: LocalizedText) -> String {
-    StringTables.fill(StringTables.app.text(text.key), text.values)
+    StringTables.fill(PlainMarks.text(StringTables.app.text(text.key)), text.values)
 }
 
 /// 실행 중에 정해지는 원문(저장값으로도 쓰는 설정 이름 등)을 앱 언어로 바꿈
-func L(key: String) -> String { StringTables.app.text(key) }
+func L(key: String) -> String { PlainMarks.text(StringTables.app.text(key)) }

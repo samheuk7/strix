@@ -365,8 +365,8 @@ final class JobQueue: ObservableObject {
     private func handleJobCompletion(jobID: UUID) {
         guard let job = jobs.first(where: { $0.id == jobID }) else { return }
         let elapsedSec = job.startedAt.map { max(1, Date().timeIntervalSince1970 - $0) }
-        let elapsedTag = elapsedSec.map { " · \(L("소요")) \(Fmt.time($0))" } ?? ""
-        if let baseNote = job.note, !baseNote.contains(" · \(L("소요")) ") {
+        let elapsedTag = elapsedSec.map { ", \(L("소요")) \(Fmt.time($0))" } ?? ""
+        if let baseNote = job.note, !baseNote.contains(", \(L("소요")) ") {
             update(jobID) { $0.note = baseNote + elapsedTag; $0.message = baseNote + elapsedTag }
         }
         if settings.notifyOnJobComplete {

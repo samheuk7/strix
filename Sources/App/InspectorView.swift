@@ -123,8 +123,8 @@ struct VideoInspector: View {
             }
 
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 3) {
-                info(L("길이 / 크기"), "\(Fmt.time(video.duration)) · \(Fmt.bytes(video.size))")
-                info(L("해상도 / 코덱"), "\(video.width > 0 ? "\(video.width)×\(video.height) \(video.resolutionLabel)" : "-") · \([video.vcodec, video.acodec].filter { !$0.isEmpty }.joined(separator: "/"))")
+                info(L("길이 / 크기"), "\(Fmt.time(video.duration)), \(Fmt.bytes(video.size))")
+                info(L("해상도 / 코덱"), "\(video.width > 0 ? "\(video.width)×\(video.height) \(video.resolutionLabel)" : "-"), \([video.vcodec, video.acodec].filter { !$0.isEmpty }.joined(separator: "/"))")
                 info(L("음성 / 재생"), L("트랙 \(video.audioTracks) · \(video.playCount > 0 ? L("\(video.playCount)회") : L("안 봄"))"))
                 info(L("경로"), video.folder)
             }
@@ -266,7 +266,7 @@ struct VideoInspector: View {
                             Spacer()
                             Menu {
                                 if settings.enableTranslation {
-                                    Button("\(settings.targetLanguagesLabel) · \(settings.translationProvider.shortBadge)") { jobs.enqueueTranslate(s) }
+                                    Button("\(settings.targetLanguagesLabel), \(settings.translationProvider.shortBadge)") { jobs.enqueueTranslate(s) }
                                         .disabled(s.kind == "bilingual")
                                 }
                                 Menu(L("내보내기")) {

@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "라이브러리 잠금을 해제합니다.";
-"NSDesktopFolderUsageDescription" = "데스크탑 폴더의 동영상을 라이브러리에 추가합니다.";
-"NSDocumentsFolderUsageDescription" = "문서 폴더의 동영상을 라이브러리에 추가합니다.";
-"NSDownloadsFolderUsageDescription" = "다운로드 폴더의 동영상을 라이브러리에 추가합니다.";
-"NSRemovableVolumesUsageDescription" = "외장 드라이브의 동영상을 라이브러리에 추가합니다.";
-"NSNetworkVolumesUsageDescription" = "네트워크 드라이브의 동영상을 라이브러리에 추가합니다.";
+"NSFaceIDUsageDescription" = "라이브러리 잠금을 해제합니다";
+"NSDesktopFolderUsageDescription" = "데스크탑 폴더의 동영상을 라이브러리에 추가합니다";
+"NSDocumentsFolderUsageDescription" = "문서 폴더의 동영상을 라이브러리에 추가합니다";
+"NSDownloadsFolderUsageDescription" = "다운로드 폴더의 동영상을 라이브러리에 추가합니다";
+"NSRemovableVolumesUsageDescription" = "외장 드라이브의 동영상을 라이브러리에 추가합니다";
+"NSNetworkVolumesUsageDescription" = "네트워크 드라이브의 동영상을 라이브러리에 추가합니다";

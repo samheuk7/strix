@@ -1,6 +1,6 @@
-"NSFaceIDUsageDescription" = "Låser upp ditt bibliotek.";
-"NSDesktopFolderUsageDescription" = "Lägger till videor i mappen Skrivbord i biblioteket.";
-"NSDocumentsFolderUsageDescription" = "Lägger till videor i mappen Dokument i biblioteket.";
-"NSDownloadsFolderUsageDescription" = "Lägger till videor i mappen Hämtade filer i biblioteket.";
-"NSRemovableVolumesUsageDescription" = "Lägger till videor på externa enheter i biblioteket.";
-"NSNetworkVolumesUsageDescription" = "Lägger till videor på nätverksenheter i biblioteket.";
+"NSFaceIDUsageDescription" = "Låser upp ditt bibliotek";
+"NSDesktopFolderUsageDescription" = "Lägger till videor i mappen Skrivbord i biblioteket";
+"NSDocumentsFolderUsageDescription" = "Lägger till videor i mappen Dokument i biblioteket";
+"NSDownloadsFolderUsageDescription" = "Lägger till videor i mappen Hämtade filer i biblioteket";
+"NSRemovableVolumesUsageDescription" = "Lägger till videor på externa enheter i biblioteket";
+"NSNetworkVolumesUsageDescription" = "Lägger till videor på nätverksenheter i biblioteket";

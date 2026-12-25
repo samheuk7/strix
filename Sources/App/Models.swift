@@ -110,12 +110,12 @@ struct SubtitleFile: Identifiable, Hashable, Sendable {
     /// files that would get the same name are told apart by their file name.
     static func menuLabels(_ files: [SubtitleFile]) -> [Int64: String] {
         func name(_ s: SubtitleFile) -> String {
-            s.kind == "translated" ? languageName(s.lang) : "\(languageName(s.lang)) · \(s.kindLabel)"
+            s.kind == "translated" ? languageName(s.lang) : "\(languageName(s.lang)), \(s.kindLabel)"
         }
         let count = Dictionary(grouping: files, by: name).mapValues(\.count)
         return Dictionary(files.map { s in
             let n = name(s)
-            return (s.id, count[n, default: 0] > 1 ? "\(n) · \(s.fileName)" : n)
+            return (s.id, count[n, default: 0] > 1 ? "\(n) (\(s.fileName))" : n)
         }, uniquingKeysWith: { a, _ in a })
     }
 }
