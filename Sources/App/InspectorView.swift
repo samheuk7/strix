@@ -101,25 +101,27 @@ struct VideoInspector: View {
                         .font(.callout.bold())
                         .lineLimit(2)
                         .textSelection(.enabled)
-                    HStack(spacing: 6) {
-                        Button { playerHost.play(video.id) } label: {
-                            Label(video.resumePos > 5 ? L("이어서 (\(Fmt.time(video.resumePos)))") : L("재생"), systemImage: "play.fill")
-                        }
-                        .controlSize(.small)
-                        .buttonStyle(.borderedProminent)
-                        if video.resumePos > 5 {
-                            Button { playerHost.play(video.id, start: 0) } label: {
-                                Label(L("처음부터"), systemImage: "backward.end.fill")
-                            }
-                            .controlSize(.small)
-                            .help(L("처음부터 다시 보기"))
-                        }
-                        Button { library.revealInFinder([video.id]) } label: { Image(systemName: "folder") }
-                            .controlSize(.small)
-                            .help(L("Finder에서 보기"))
-                            .accessibilityLabel(L("Finder에서 보기"))
-                    }
                 }
+            }
+
+            // 썸네일 옆은 좁아서 버튼 글자가 잘리므로 아래 줄에 둡니다 (폭이 모자라면 다음 줄로 넘어감)
+            FlowLayout(spacing: 6) {
+                Button { playerHost.play(video.id) } label: {
+                    Label(video.resumePos > 5 ? L("이어서 (\(Fmt.time(video.resumePos)))") : L("재생"), systemImage: "play.fill")
+                }
+                .controlSize(.small)
+                .buttonStyle(.borderedProminent)
+                if video.resumePos > 5 {
+                    Button { playerHost.play(video.id, start: 0) } label: {
+                        Label(L("처음부터"), systemImage: "backward.end.fill")
+                    }
+                    .controlSize(.small)
+                    .help(L("처음부터 다시 보기"))
+                }
+                Button { library.revealInFinder([video.id]) } label: { Image(systemName: "folder") }
+                    .controlSize(.small)
+                    .help(L("Finder에서 보기"))
+                    .accessibilityLabel(L("Finder에서 보기"))
             }
 
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 3) {
