@@ -88,20 +88,15 @@ struct VideoInspector: View {
 
     private var overviewColumn: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 10) {
-                    thumbnail
-                    VStack(alignment: .leading, spacing: 6) {
-                        titleText
-                        playButtons
+            HStack(alignment: .top, spacing: 10) {
+                thumbnail
+                VStack(alignment: .leading, spacing: 6) {
+                    titleText
+                    ViewThatFits(in: .horizontal) {
+                        playButtons(mainTitle: true, otherTitles: true)
+                        playButtons(mainTitle: true, otherTitles: false)
+                        playButtons(mainTitle: false, otherTitles: false)
                     }
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .top, spacing: 10) {
-                        thumbnail
-                        titleText
-                    }
-                    playButtons
                 }
             }
 
@@ -124,25 +119,27 @@ struct VideoInspector: View {
             .onTapGesture(count: 2) { playerHost.play(video.id) }
     }
 
-    /// 제목이 길어도 버튼 자리를 고르는 데 영향을 주지 않도록 기본 폭을 0으로 둡니다
     private var titleText: some View {
         Text(video.title)
             .font(.callout.bold())
             .lineLimit(2)
             .textSelection(.enabled)
-            .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var playButtons: some View {
-        HStack(spacing: 6) {
+    /// 항상 썸네일 옆 한 줄에 놓는 재생 버튼. 폭이 모자라면 글자를 빼고 아이콘만 둡니다 (이름은 도움말로 표시)
+    private func playButtons(mainTitle: Bool, otherTitles: Bool) -> some View {
+        let playTitle = video.resumePos > 5 ? L("이어서 (\(Fmt.time(video.resumePos)))") : L("재생")
+        return HStack(spacing: 6) {
             Button { playerHost.play(video.id) } label: {
-                Label(video.resumePos > 5 ? L("이어서 (\(Fmt.time(video.resumePos)))") : L("재생"), systemImage: "play.fill")
+                buttonLabel(playTitle, icon: "play.fill", showsTitle: mainTitle)
             }
             .controlSize(.small)
             .buttonStyle(.borderedProminent)
+            .help(playTitle)
             if video.resumePos > 5 {
                 Button { playerHost.play(video.id, start: 0) } label: {
-                    Label(L("처음부터"), systemImage: "backward.end.fill")
+                    buttonLabel(L("처음부터"), icon: "backward.end.fill", showsTitle: otherTitles)
                 }
                 .controlSize(.small)
                 .help(L("처음부터 다시 보기"))
