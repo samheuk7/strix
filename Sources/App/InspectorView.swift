@@ -470,6 +470,12 @@ struct MultiInspector: View {
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                     }
+                    if settings.enableTranslation, vids.contains(where: { $0.subtitleCount > 0 }) {
+                        Button { app.translateExistingSubtitles(ids) } label: {
+                            Label(L("선택한 영상의 자막만 번역"), systemImage: "character.bubble")
+                        }
+                        .controlSize(.small)
+                    }
                     let noSubs = vids.filter { !$0.hasSubtitles }.map(\.id)
                     if !noSubs.isEmpty && noSubs.count != vids.count {
                         Button { jobs.enqueueTranscribe(noSubs) } label: {

@@ -18,7 +18,7 @@ final class JobQueue: ObservableObject {
     let library: LibraryStore
     let settings: AppSettings
 
-    // Lane 1: Whisper ASR (GPU / libwhisper) — 사양·메모리에 따라 여러 개를 동시에 돌릴 수 있습니다.
+    // Lane 1: Whisper ASR (libwhisper) — 사양·메모리에 따라 여러 개를 동시에 돌릴 수 있습니다.
     struct WhisperLane {
         var task: Task<Void, Never>
         let flag: SharedFlag
@@ -160,7 +160,7 @@ final class JobQueue: ObservableObject {
 
     func enqueueTranscribe(_ ids: [Int64], translateAfter: Bool? = nil) {
         let t = settings.enableTranslation && (translateAfter ?? settings.autoTranslateAfterTranscribe)
-        let engineLabel = L("음성 인식 · \(settings.whisperGPUMode.displayLabel)")
+        let engineLabel = L("음성 인식 · CPU")
         let badge = t ? "\(engineLabel) → \(settings.translationProvider.shortBadge) (\(settings.targetLanguagesLabel))" : engineLabel
         for id in ids {
             guard let v = library.video(id) else { continue }
@@ -212,6 +212,61 @@ final class JobQueue: ObservableObject {
             engineBadge: badge
         ))
         persist(); pump()
+    }
+
+    /// Translates subtitles the videos already have, without recognizing the speech again. Videos with nothing
+    /// to translate, or with a translation already waiting, are left out. Returns how many jobs were added.
+    @discardableResult
+    func enqueueTranslateExisting(_ ids: [Int64]) -> Int {
+        guard settings.enableTranslation else { return 0 }
+        let (cat, badge) = currentTranslationBadge()
+        var added = 0
+        for id in ids {
+            guard let v = library.video(id), let sub = translationSource(for: id) else { continue }
+            let busy = jobs.contains { j in
+                guard j.videoID == id, j.state.isActive else { return false }
+                switch j.kind {
+                case .translate: return true
+                case .transcribe(let translateAfter): return translateAfter
+                case .cutAds: return false
+                }
+            }
+            if busy { continue }
+            jobs.append(Job(
+                videoID: id,
+                title: v.title,
+                kind: .translate(subtitlePath: sub.path, sourceLang: sub.lang),
+                engineCategory: cat,
+                engineBadge: badge,
+                onlyMissing: true
+            ))
+            added += 1
+        }
+        if added > 0 { persist(); pump() }
+        return added
+    }
+
+    /// The original subtitle to translate: made from the sound first, then a file from elsewhere (plain before SDH).
+    /// nil when there is none or every translation language already has a subtitle.
+    private func translationSource(for videoID: Int64) -> SubtitleFile? {
+        let subs = library.subtitles(for: videoID)
+        let have = subtitleLanguages(of: subs)
+        guard settings.allTargetLanguages.contains(where: { !have.contains(SubtitleDedup.normLang($0)) }) else { return nil }
+        if let made = subs.last(where: { $0.kind == "generated" }) { return made }
+        let files = subs.filter { $0.kind == "sidecar" }
+        if let plain = files.first(where: { !SubtitleIO.isSDH(fileName: $0.fileName) }) ?? files.first { return plain }
+        return subs.last(where: { $0.kind == "generated-sdh" })
+    }
+
+    /// Languages a video has its own subtitle in (a two-language file doesn't count).
+    func subtitleLanguages(of subs: [SubtitleFile]) -> Set<String> {
+        Set(subs.filter { $0.kind != "bilingual" }.map { s in
+            let lang = SubtitleDedup.normLang(s.lang)
+            guard lang.isEmpty else { return lang }
+            // "Movie.srt" doesn't say its language: look at the text.
+            let cues = (try? SubtitleIO.load(URL(fileURLWithPath: s.path))) ?? []
+            return SubtitleDedup.normLang(OnDeviceTranslationHelper.detectSourceCode(from: cues, fallback: ""))
+        })
     }
 
     func currentTranslationBadge() -> (JobEngineCategory, String) {

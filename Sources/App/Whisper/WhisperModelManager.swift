@@ -231,7 +231,7 @@ final class WhisperModelManager: NSObject, ObservableObject {
         essentialPackStatus = nil
     }
 
-    /// Applies optimized runtime settings for the essential pack (hardware profile, resident patched engine, VAD, hallucination filter, safe GPU).
+    /// Applies optimized runtime settings for the essential pack (hardware profile, resident patched engine, VAD, hallucination filter).
     func applyEssentialPackSettings(for profile: HardwareProfile, to settings: AppSettings) {
         settings.applyHardwareProfile(profile)
         settings.useSmartVAD = true
@@ -245,12 +245,6 @@ final class WhisperModelManager: NSObject, ObservableObject {
         if OnDeviceTranslationHelper.isSupportedOS {
             settings.enableTranslation = true
         }
-        // Keep CPU as the primary default; GPU remains an explicit opt-in option under Power settings.
-        if profile == .low {
-            settings.whisperGPUMode = .cpuOnly
-            settings.useGPU = false
-        }
-        settings.whisperGPUDeviceIndex = -1
     }
 
     /// Installs all missing items of the essential pack at once and automatically applies optimal settings.

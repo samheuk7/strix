@@ -73,6 +73,8 @@ struct Job: Identifiable, Codable, Hashable {
     var note: String?
     var engineCategory: JobEngineCategory?
     var engineBadge: String?
+    /// Translate only into the languages this video has no subtitle in yet (existing files stay as they are).
+    var onlyMissing: Bool?
 
     var effectiveCategory: JobEngineCategory {
         if let engineCategory { return engineCategory }

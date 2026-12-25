@@ -24,7 +24,7 @@ final class Transcriber: @unchecked Sendable {
     }
 
     /// Background prefetch for the next queued video: extracts 16 kHz WAV and computes the VAD window plan
-    /// into the content-addressed `CheckpointStore` while the current video finishes GPU decoding.
+    /// into the content-addressed `CheckpointStore` while the current video finishes decoding.
     static func prefetchAudioAndPlan(video: Video, options: TranscribeOptions) async {
         let scope = "\(options.smartVAD ? "vad" : "raw")-\(options.dialogueBoost ? "boost" : "std")"
         let cp = CheckpointStore(video: video, audioTrack: options.audioTrack, scopeKey: scope)
@@ -68,12 +68,7 @@ final class Transcriber: @unchecked Sendable {
             throw TranscribeError.noModel
         }
 
-        let effectiveGPUMode: WhisperGPUMode = (options.gpuMode == .cpuOnly && options.useGPU) ? .assisted : options.gpuMode
-        var backend = try WhisperBackendFactory.resolve(
-            gpuMode: effectiveGPUMode,
-            gpuDeviceIndex: options.gpuDeviceIndex,
-            useResidentEngine: options.useResidentEngine
-        )
+        let backend = try WhisperBackendFactory.resolve(useResidentEngine: options.useResidentEngine)
 
         // 1) Extract 16 kHz mono WAV once (memory-mapped thereafter)
         progress(TranscribeProgress(fraction: 0.01, message: L("오디오 추출 중")))
@@ -140,7 +135,7 @@ final class Transcriber: @unchecked Sendable {
             throw TranscribeError.noModel
         }
 
-        var configHash = options.cacheKey(resolvedModelPath: model.url.path, resolvedLanguage: resolvedLang, usesGPU: backend.kind.usesGPU)
+        let configHash = options.cacheKey(resolvedModelPath: model.url.path, resolvedLanguage: resolvedLang)
         let totalSpeech = max(1.0, plan.totalSpeech)
         let useInternalVAD = options.smartVAD && !plan.usedSileroVAD && vadModel != nil
 
@@ -236,23 +231,9 @@ final class Transcriber: @unchecked Sendable {
                 ))
             }
 
-            // 5a) Broken output (see TranscriptQuality). From the GPU: start over on the CPU, because earlier
-            // windows may be damaged too. From the CPU: reload the model and decode this window once more.
+            // 5a) Broken output (see TranscriptQuality): reload the model and decode this window once more.
             var stillBroken = false
             if TranscriptQuality.isBroken(segments.map(\.text)) {
-                if backend.kind.usesGPU,
-                   let cpu = try? WhisperBackendFactory.resolve(gpuMode: .cpuOnly, useResidentEngine: options.useResidentEngine) {
-                    progress(TranscribeProgress(fraction: 0.08, message: L("GPU 인식 결과가 깨져 CPU로 다시 인식합니다")))
-                    backend = cpu
-                    configHash = options.cacheKey(resolvedModelPath: model.url.path, resolvedLanguage: resolvedLang, usesGPU: false)
-                    allSegments = []
-                    finalLang = resolvedLang == "auto" ? "" : resolvedLang
-                    doneSpeech = 0
-                    processedThisRun = 0
-                    passStart = Date()
-                    next = 0
-                    continue
-                }
                 progress(TranscribeProgress(
                     fraction: 0.08 + 0.89 * min(1.0, baseSpeech / totalSpeech),
                     message: L("인식 결과가 깨진 구간을 다시 인식 중 (\(idx + 1)/\(totalWindows))")
@@ -282,7 +263,7 @@ final class Transcriber: @unchecked Sendable {
             #if arch(x86_64)
             // Intel CPU에서는 beam 5 재인식이 비쌈 (측정: 3분 분량에 96초, 전체의 28%).
             // 균형 프리셋은 구간마다 가장 확신이 낮은 1줄만 다시 다듬음 (고품질 이상은 그대로).
-            if options.preset == .balanced && !backend.kind.usesGPU { maxPass2 = min(maxPass2, 1) }
+            if options.preset == .balanced { maxPass2 = min(maxPass2, 1) }
             #endif
             let probThold = profile.pass2ProbThreshold(for: options.preset)
             if maxPass2 > 0,

@@ -83,6 +83,15 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Adds translation jobs for subtitles the videos already have, and says so when there is nothing to do.
+    func translateExistingSubtitles(_ ids: Set<Int64>) {
+        guard jobs.enqueueTranslateExisting(Array(ids)) == 0 else { return }
+        let alert = NSAlert()
+        alert.messageText = L("번역할 자막이 없습니다")
+        alert.informativeText = L("자막 파일이 없거나, 이미 번역되었거나, 번역 작업이 대기 중인 영상입니다.")
+        alert.runModal()
+    }
+
     private func setupFolderWatcher() {
         refreshFolderWatcher()
         // @Published는 값이 바뀌기 직전에 알리므로, 바뀐 값을 읽도록 다음 차례에 처리
@@ -288,6 +297,10 @@ struct StrixCommands: Commands {
                 Button(L("선택한 영상 자막 생성 + 번역")) {
                     app.jobs.enqueueTranscribe(Array(app.library.selection), translateAfter: true)
                 }.keyboardShortcut("t", modifiers: [.command, .option])
+            }
+            if app.settings.enableTranslation {
+                Button(L("선택한 영상의 자막만 번역")) { app.translateExistingSubtitles(app.library.selection) }
+                    .disabled(app.library.selection.isEmpty)
             }
             if app.settings.enableAdCut {
                 Button(L("선택한 영상 광고 장면 자르기")) {

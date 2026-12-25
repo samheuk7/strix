@@ -208,7 +208,7 @@ enum WhisperExecutionPriority: String, Codable, CaseIterable, Identifiable, Send
     }
 }
 
-/// 1-click CPU power & thermal performance preset (CPU is always the main engine; GPU is a separate opt-in toggle).
+/// 1-click CPU power & thermal performance preset (speech recognition always runs on the CPU).
 enum PowerMode: String, Codable, CaseIterable, Identifiable, Sendable {
     case eco = "절전"
     case balancedCPU = "균형"
@@ -235,70 +235,11 @@ enum PowerMode: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Metal GPU acceleration policy for speech recognition (CPU-primary by default; GPU is opt-in).
-enum WhisperGPUMode: String, Codable, CaseIterable, Identifiable, Sendable {
-    case cpuOnly = "CPU 전용"
-    case assisted = "보조 GPU 가속"
-    case fullGPU = "전체 GPU 가속"
-
-    var id: String { rawValue }
-    var usesGPU: Bool { self != .cpuOnly }
-    var allowsCPUFallback: Bool { self == .assisted }
-
-    var displayLabel: String {
-        switch self {
-        case .cpuOnly: return L("CPU 주력 (기본)")
-        case .assisted: return L("GPU 보조 (선택)")
-        case .fullGPU: return L("GPU 최대 (선택)")
-        }
-    }
-
-    var description: String {
-        switch self {
-        case .cpuOnly:
-            return L("CPU 주력으로 처리합니다 (기본 권장 · 저발열·저전력 · 외장 GPU 미사용).")
-        case .assisted:
-            return L("선택 옵션: Metal GPU를 보조 가속으로 활용하며, 메모리 부족이나 오류 시 자동으로 CPU로 안전 전환합니다.")
-        case .fullGPU:
-            return L("선택 옵션: Metal GPU 가속을 최대로 사용합니다 (전원 연결 시 고부하 배치용).")
-        }
-    }
-
-    init?(stored: String) {
-        if let m = WhisperGPUMode(rawValue: stored) { self = m; return }
-        switch stored {
-        case "보조 GPU (자동 폴백)": self = .assisted
-        case "GPU 우선": self = .fullGPU
-        default: return nil
-        }
-    }
-}
-
-struct MetalGPUDeviceInfo: Identifiable, Hashable, Sendable {
-    var id: Int { index }
-    var index: Int
-    var name: String
-    var isLowPower: Bool
-    var vramBytes: UInt64
-
-    var label: String {
-        let kind = isLowPower ? L("내장") : L("외장")
-        if vramBytes > 0 {
-            let gb = Double(vramBytes) / 1_073_741_824.0
-            return String(format: "%@ (%@ · %.1fGB)", name, kind, gb)
-        }
-        return "\(name) (\(kind))"
-    }
-}
-
 enum WhisperBackendKind: String, Codable, Hashable, Sendable {
     case libwhisperCPU = "내장 엔진 (CPU)"
-    case libwhisperMetal = "내장 엔진 (Metal)"
     case cliCPU = "외부 엔진 (CPU)"
-    case cliMetal = "외부 엔진 (Metal)"
 
-    var isInProcess: Bool { self == .libwhisperCPU || self == .libwhisperMetal }
-    var usesGPU: Bool { self == .libwhisperMetal || self == .cliMetal }
+    var isInProcess: Bool { self == .libwhisperCPU }
 }
 
 // MARK: - Models
@@ -398,9 +339,6 @@ struct TranscribeOptions: Codable, Hashable, Sendable {
     var audioTrack: Int = 0
     var dialogueBoost: Bool = false
     var lineLength: Int = 0        // 0 = automatic per language
-    var useGPU: Bool = false       // opt-in Metal GPU acceleration (default: CPU)
-    var gpuMode: WhisperGPUMode = .cpuOnly
-    var gpuDeviceIndex: Int = -1   // -1 = automatic default GPU, 0+ = explicit Metal device index
     var useNeuralVAD: Bool = false // opt-in neural VAD add-on (default: built-in vDSP VAD)
     var useResidentEngine: Bool = true
     var hardwareProfile: HardwareProfile = .recommended
@@ -408,13 +346,12 @@ struct TranscribeOptions: Codable, Hashable, Sendable {
     /// Keep non-speech sound tags ([음악], [웃음] …) instead of suppressing them.
     var soundTags: Bool = false
 
-    func cacheKey(resolvedModelPath: String, resolvedLanguage: String, usesGPU: Bool) -> String {
+    func cacheKey(resolvedModelPath: String, resolvedLanguage: String) -> String {
         var s = "\(resolvedModelPath)|\(resolvedLanguage)|\(beam)|\(smartVAD)|\(dialogueBoost)|\(prompt)|\(audioTrack)"
         // Different decoding, so different checkpoints.
         if soundTags { s += "|soundTags" }
-        // GPU and CPU results are kept apart, so windows a GPU got wrong aren't reused after switching to the CPU.
-        // (Older checkpoints didn't record which one made them, so they are no longer read.)
-        s += usesGPU ? "|gpu" : "|cpu"
+        // Results made on the GPU by earlier versions had another suffix, so they aren't picked up again.
+        s += "|cpu"
         return SHA256.hash(data: Data(s.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 }

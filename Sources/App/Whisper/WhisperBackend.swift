@@ -1,5 +1,4 @@
 import Foundation
-import Metal
 
 // MARK: - Cooperative Cancel / Pause Flag
 
@@ -42,7 +41,7 @@ protocol WhisperBackend: Sendable {
 
 // MARK: - Resident libwhisper Session (Actor)
 
-/// Holds resident `whisper_context*` instances in RAM/VRAM across windows and batch jobs
+/// Holds resident `whisper_context*` instances in RAM across windows and batch jobs
 /// to eliminate repeated 0.5–3 GB cold model reloads (supports LRU multi-model caching on high-RAM Macs).
 /// All C-library calls (init, detect, transcribe, free) are strictly serialized onto `workerQueue`
 /// and gated against actor reentrancy so a `whisper_context*` can never be freed while in use.
@@ -53,15 +52,8 @@ actor WhisperSession {
     static let live = WhisperSession()
     static let idleEvictSeconds: TimeInterval = 300 // 5 minutes
 
-    private struct Key: Equatable {
-        var modelPath: String
-        var useGPU: Bool
-        var flashAttn: Bool
-        var gpuDevice: Int32
-    }
-
     private struct CachedContext {
-        var key: Key
+        var modelPath: String
         var ptr: UnsafeMutableRawPointer
         var lastUsed: CFAbsoluteTime
         /// 지금 어떤 추론 호출이 이 컨텍스트를 쓰는 중인지 (동시 작업 시 같은 모델도 컨텍스트를 따로 씁니다)
@@ -78,21 +70,6 @@ actor WhisperSession {
     private var waiters: [CheckedContinuation<Void, Never>] = []
     /// 컨텍스트마다 독립적으로 돌 수 있도록 동시 실행 큐를 씁니다 (한 컨텍스트는 한 번에 한 호출만 사용).
     private let workerQueue = DispatchQueue(label: "strix.libwhisper.worker", qos: .userInitiated, attributes: .concurrent)
-
-    /// Apple Silicon (unified memory + Apple7 simdgroup_mm) benefits from GPU FlashAttention;
-    /// Intel/AMD discrete Metal GPUs (e.g. Radeon Pro 5600M) lack simdgroup_mm and stall or corrupt
-    /// logits with Metal FA=1, so disable FA on non-Apple7 Metal while keeping FA=1 on CPU (3x faster).
-    nonisolated static func preferredFlashAttention(useGPU: Bool) -> Bool {
-        guard useGPU else { return true }
-        guard let dev = MTLCreateSystemDefaultDevice() else { return false }
-        return dev.hasUnifiedMemory && dev.supportsFamily(.apple7)
-    }
-
-    /// Maximum GPU-resident models safe for this Mac's VRAM budget (2 for >= 6 GB VRAM, 1 otherwise).
-    nonisolated static func maxGPUContexts() -> Int {
-        guard let dev = MTLCreateSystemDefaultDevice() else { return 1 }
-        return dev.recommendedMaxWorkingSetSize >= 6 * 1_073_741_824 ? 2 : 1
-    }
 
     func setCacheCapacity(_ capacity: Int) {
         maxCachedContexts = max(1, min(3, capacity))
@@ -174,22 +151,7 @@ actor WhisperSession {
         }
     }
 
-    private func evictOldestIfNeeded(forGPU incomingGPU: Bool) async {
-        // Respect GPU VRAM budget first
-        if incomingGPU {
-            let gpuCap = min(cacheCapacity, Self.maxGPUContexts())
-            while cache.filter({ $0.key.useGPU }).count >= gpuCap {
-                if let idx = cache.enumerated()
-                    .filter({ $0.element.key.useGPU && !$0.element.inUse })
-                    .min(by: { $0.element.lastUsed < $1.element.lastUsed })?.offset {
-                    let removed = cache.remove(at: idx)
-                    await releaseContextPtr(removed.ptr)
-                } else {
-                    break
-                }
-            }
-        }
-        // Respect overall resident context budget
+    private func evictOldestIfNeeded() async {
         while cache.count >= cacheCapacity {
             if let idx = cache.enumerated()
                 .filter({ !$0.element.inUse })
@@ -202,67 +164,28 @@ actor WhisperSession {
         }
     }
 
-    private func ensureContext(modelPath: String, useGPU: Bool, gpuDevice: Int32, allowCPUFallback: Bool) async throws -> UnsafeMutableRawPointer {
-        // ggml-metal exposes the system default Metal device as MTL0 (index 0).
-        let effectiveDevice: Int32 = 0
-        let preferFA = Self.preferredFlashAttention(useGPU: useGPU)
-        let wanted = Key(modelPath: modelPath, useGPU: useGPU, flashAttn: preferFA, gpuDevice: effectiveDevice)
-        if let idx = cache.firstIndex(where: { $0.key == wanted && !$0.inUse }) {
+    /// Loads the model for the CPU (or hands out one that is already loaded and free).
+    private func ensureContext(modelPath: String) async throws -> UnsafeMutableRawPointer {
+        if let idx = cache.firstIndex(where: { $0.modelPath == modelPath && !$0.inUse }) {
             cache[idx].lastUsed = CFAbsoluteTimeGetCurrent()
             cache[idx].inUse = true
             return cache[idx].ptr
         }
-        // Also match if an earlier assisted fallback loaded CPU or FA=0 for the exact same modelPath + useGPU request
-        if allowCPUFallback, let idx = cache.firstIndex(where: { !$0.inUse && $0.key.modelPath == modelPath && $0.key.gpuDevice == effectiveDevice && ($0.key.useGPU == useGPU || !$0.key.useGPU) }) {
-            if cache[idx].key.useGPU == useGPU {
-                cache[idx].lastUsed = CFAbsoluteTimeGetCurrent()
-                cache[idx].inUse = true
-                return cache[idx].ptr
-            }
-        }
 
-        await evictOldestIfNeeded(forGPU: useGPU)
+        await evictOldestIfNeeded()
         guard Tools.libwhisper != nil else { throw TranscribeError.noWhisper }
 
-        func attemptInit() async -> (UInt, Bool, Bool, String) {
-            await runOnWorker {
-                strix_whisper_clear_last_error()
-                // 1st pass: optimal configuration (Apple Silicon Metal FA=1, Intel/AMD Metal FA=0, CPU FA=1)
-                if let ctx = strix_whisper_init(modelPath, useGPU, preferFA, effectiveDevice) {
-                    return (UInt(bitPattern: ctx), useGPU, preferFA, "")
-                }
-                // 2nd pass: if GPU init failed with FA=1, retry GPU with FA=0
-                if useGPU && preferFA, let ctx = strix_whisper_init(modelPath, true, false, effectiveDevice) {
-                    return (UInt(bitPattern: ctx), true, false, "")
-                }
-                let msg = strix_whisper_last_error().map { String(cString: $0) } ?? ""
-                return (0, useGPU, preferFA, msg)
+        let (rawPtr, errMsg): (UInt, String) = await runOnWorker {
+            strix_whisper_clear_last_error()
+            // CPU with flash attention (about 3x faster than without).
+            if let ctx = strix_whisper_init(modelPath, false, true, 0) {
+                return (UInt(bitPattern: ctx), "")
             }
-        }
-
-        var (rawPtr, usedGPU, usedFA, errMsg) = await attemptInit()
-
-        // If GPU init failed while another cached context was holding VRAM, free all cached contexts and retry once!
-        if rawPtr == 0 && useGPU && cache.contains(where: { !$0.inUse }) {
-            await releaseIdleContextsOnWorker()
-            (rawPtr, usedGPU, usedFA, errMsg) = await attemptInit()
-        }
-
-        // 3rd pass: in assisted GPU mode, seamlessly fall back to CPU (FA=1) without failing the job
-        if rawPtr == 0 && useGPU && allowCPUFallback {
-            (rawPtr, usedGPU, usedFA, errMsg) = await runOnWorker {
-                strix_whisper_clear_last_error()
-                if let cpuCtx = strix_whisper_init(modelPath, false, true, 0) {
-                    return (UInt(bitPattern: cpuCtx), false, true, "")
-                }
-                let msg = strix_whisper_last_error().map { String(cString: $0) } ?? ""
-                return (0, false, true, msg)
-            }
+            return (0, strix_whisper_last_error().map { String(cString: $0) } ?? "")
         }
 
         if let ptr = UnsafeMutableRawPointer(bitPattern: rawPtr) {
-            let loadedKey = Key(modelPath: modelPath, useGPU: usedGPU, flashAttn: usedFA, gpuDevice: effectiveDevice)
-            cache.append(CachedContext(key: loadedKey, ptr: ptr, lastUsed: CFAbsoluteTimeGetCurrent(), inUse: true))
+            cache.append(CachedContext(modelPath: modelPath, ptr: ptr, lastUsed: CFAbsoluteTimeGetCurrent(), inUse: true))
             return ptr
         }
         let detail = errMsg.isEmpty ? L("음성 인식 엔진 초기화에 실패했습니다.") : L("음성 인식 엔진 초기화 실패: \(errMsg)")
@@ -273,10 +196,10 @@ actor WhisperSession {
 
     /// Loads a model ahead of time so the first real transcription doesn't pay for it. Errors are ignored:
     /// the real call loads (and reports) it again.
-    func prewarm(modelPath: String, useGPU: Bool) async {
+    func prewarm(modelPath: String) async {
         await acquireGate()
         var ctx: UnsafeMutableRawPointer?
-        ctx = try? await ensureContext(modelPath: modelPath, useGPU: useGPU, gpuDevice: 0, allowCPUFallback: true)
+        ctx = try? await ensureContext(modelPath: modelPath)
         await releaseGate(ctx)
     }
 
@@ -314,15 +237,12 @@ actor WhisperSession {
     func detectLanguage(
         samples: [Float],
         modelPath: String,
-        useGPU: Bool,
-        gpuDevice: Int32 = 0,
-        allowCPUFallback: Bool = false,
         threads: Int
     ) async throws -> [String: Float] {
         await acquireGate()
         var acquiredCtx: UnsafeMutableRawPointer?
         do {
-            let ctx = try await ensureContext(modelPath: modelPath, useGPU: useGPU, gpuDevice: gpuDevice, allowCPUFallback: allowCPUFallback)
+            let ctx = try await ensureContext(modelPath: modelPath)
             acquiredCtx = ctx
             let rawCtx = UInt(bitPattern: ctx)
             let result: [String: Float] = await runOnWorker {
@@ -363,9 +283,6 @@ actor WhisperSession {
         window: SpeechWindow,
         samples: [Float],
         modelPath: String,
-        useGPU: Bool,
-        gpuDevice: Int32 = 0,
-        allowCPUFallback: Bool = false,
         config: DecodeConfig,
         onSegment: (@Sendable (RawSegment) -> Void)?,
         onProgress: @escaping @Sendable (Double) -> Void
@@ -373,7 +290,7 @@ actor WhisperSession {
         await acquireGate()
         var acquiredCtx: UnsafeMutableRawPointer?
         do {
-            let ctx = try await ensureContext(modelPath: modelPath, useGPU: useGPU, gpuDevice: gpuDevice, allowCPUFallback: allowCPUFallback)
+            let ctx = try await ensureContext(modelPath: modelPath)
             acquiredCtx = ctx
             // 동시에 여러 작업이 추론 중이면 CPU 스레드를 나눠 씁니다 (합계가 설정 스레드를 넘지 않게).
             let threadShare = max(1, activeCalls)
@@ -563,20 +480,8 @@ actor WhisperSession {
 // MARK: - Primary Backend: In-Process libwhisper
 
 struct LibWhisperBackend: WhisperBackend {
-    let useGPU: Bool
-    let gpuDeviceIndex: Int
-    let allowCPUFallback: Bool
-    let session: WhisperSession
-
-    init(useGPU: Bool, gpuDeviceIndex: Int = -1, allowCPUFallback: Bool = false, session: WhisperSession = .shared) {
-        self.useGPU = useGPU
-        self.gpuDeviceIndex = gpuDeviceIndex
-        self.allowCPUFallback = allowCPUFallback
-        self.session = session
-    }
-
-    var kind: WhisperBackendKind { useGPU ? .libwhisperMetal : .libwhisperCPU }
-    private var resolvedDevice: Int32 { gpuDeviceIndex >= 0 ? Int32(gpuDeviceIndex) : 0 }
+    var session: WhisperSession = .shared
+    var kind: WhisperBackendKind { .libwhisperCPU }
 
     func detectLanguage(
         audio: MappedAudio,
@@ -593,9 +498,6 @@ struct LibWhisperBackend: WhisperBackend {
         return try await session.detectLanguage(
             samples: samples,
             modelPath: model.url.path,
-            useGPU: useGPU,
-            gpuDevice: resolvedDevice,
-            allowCPUFallback: allowCPUFallback,
             threads: threads
         )
     }
@@ -631,34 +533,14 @@ struct LibWhisperBackend: WhisperBackend {
         onProgress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> (segments: [RawSegment], language: String) {
         guard !samples.isEmpty else { return ([], "") }
-        do {
-            return try await session.transcribe(
-                window: window,
-                samples: samples,
-                modelPath: model.url.path,
-                useGPU: useGPU,
-                gpuDevice: resolvedDevice,
-                allowCPUFallback: allowCPUFallback,
-                config: config,
-                onSegment: onSegment,
-                onProgress: onProgress
-            )
-        } catch {
-            if useGPU && allowCPUFallback && !(error is CancellationError) {
-                return try await session.transcribe(
-                    window: window,
-                    samples: samples,
-                    modelPath: model.url.path,
-                    useGPU: false,
-                    gpuDevice: 0,
-                    allowCPUFallback: false,
-                    config: config,
-                    onSegment: onSegment,
-                    onProgress: onProgress
-                )
-            }
-            throw error
-        }
+        return try await session.transcribe(
+            window: window,
+            samples: samples,
+            modelPath: model.url.path,
+            config: config,
+            onSegment: onSegment,
+            onProgress: onProgress
+        )
     }
 }
 
@@ -679,12 +561,10 @@ private actor CLIHelpCache {
 
 final class WhisperCLIBackend: WhisperBackend, @unchecked Sendable {
     let executable: String
-    let usesMetal: Bool
-    var kind: WhisperBackendKind { usesMetal ? .cliMetal : .cliCPU }
+    var kind: WhisperBackendKind { .cliCPU }
 
-    init(executable: String, usesMetal: Bool) {
+    init(executable: String) {
         self.executable = executable
-        self.usesMetal = usesMetal
     }
 
     private func helpText() async -> String {
@@ -705,7 +585,8 @@ final class WhisperCLIBackend: WhisperBackend, @unchecked Sendable {
         try audio.writeWavSlice(start: start, end: end, to: wav)
         defer { try? FileManager.default.removeItem(at: wav) }
 
-        let args = ["-m", model.url.path, "-f", wav.path, "-l", "auto", "-dl", "-t", "\(max(1, threads))"]
+        var args = ["-m", model.url.path, "-f", wav.path, "-l", "auto", "-dl", "-t", "\(max(1, threads))"]
+        if await helpText().contains("--no-gpu") { args.append("--no-gpu") }
         let res = try await runProcess(executable, args, lowPriority: priority.isLowPriority, onStart: onPID)
         let text = res.stderr + "\n" + res.stdout
         // Parse "auto-detected language: ja (p = 0.987654)"
@@ -761,9 +642,8 @@ final class WhisperCLIBackend: WhisperBackend, @unchecked Sendable {
         } else {
             args += ["-bs", "1", "-bo", "1"]
         }
-        // The bundled whisper-cli is built with Metal and uses the GPU unless told not to. CPU mode must
-        // stay on the CPU: on Intel Macs with AMD graphics each launch otherwise spends seconds setting up Metal.
-        if !usesMetal, help.contains("--no-gpu") { args.append("--no-gpu") }
+        // whisper-cli may be built with Metal and uses the GPU unless told not to.
+        if help.contains("--no-gpu") { args.append("--no-gpu") }
         if config.suppressNonSpeech {
             if help.contains("--suppress-nst") { args.append("--suppress-nst") }
             else if help.contains("--suppress-non-speech") { args.append("--suppress-non-speech") }
@@ -844,84 +724,16 @@ final class WhisperCLIBackend: WhisperBackend, @unchecked Sendable {
 // MARK: - Backend Resolver
 
 enum WhisperBackendFactory {
-    static var isGPUAvailable: Bool {
-        Tools.libwhisper != nil || Tools.whisperGPU != nil
+    /// Speech recognition runs on the CPU only.
+    static func resolve(useResidentEngine: Bool = true) throws -> WhisperBackend {
+        if useResidentEngine, Tools.libwhisper != nil { return LibWhisperBackend() }
+        if let cli = Tools.whisper { return WhisperCLIBackend(executable: cli) }
+        throw TranscribeError.noWhisper
     }
 
-    static func availableMetalDevices() -> [MetalGPUDeviceInfo] {
-        let devices = MTLCopyAllDevices()
-        return devices.enumerated().map { idx, dev in
-            MetalGPUDeviceInfo(
-                index: idx,
-                name: dev.name,
-                isLowPower: dev.isLowPower,
-                vramBytes: dev.recommendedMaxWorkingSetSize
-            )
-        }
-    }
-
-    static func resolve(
-        gpuMode: WhisperGPUMode,
-        gpuDeviceIndex: Int = -1,
-        useResidentEngine: Bool = true
-    ) throws -> WhisperBackend {
-        let hasLib = useResidentEngine && (Tools.libwhisper != nil)
-        let cliCPU = Tools.whisper
-        let cliMetal = Tools.whisperGPU
-
-        if gpuMode.usesGPU {
-            if hasLib {
-                return LibWhisperBackend(
-                    useGPU: true,
-                    gpuDeviceIndex: gpuDeviceIndex,
-                    allowCPUFallback: gpuMode.allowsCPUFallback
-                )
-            }
-            if let cliMetal { return WhisperCLIBackend(executable: cliMetal, usesMetal: true) }
-            if let cliCPU { return WhisperCLIBackend(executable: cliCPU, usesMetal: false) }
-            throw TranscribeError.noWhisper
-        } else {
-            // Default: strictly CPU (never engages discrete GPU unless opted in).
-            if hasLib { return LibWhisperBackend(useGPU: false) }
-            if let cliCPU { return WhisperCLIBackend(executable: cliCPU, usesMetal: false) }
-            throw TranscribeError.noWhisper
-        }
-    }
-
-    static func resolve(useGPU: Bool, useResidentEngine: Bool = true) throws -> WhisperBackend {
-        try resolve(gpuMode: useGPU ? .assisted : .cpuOnly, gpuDeviceIndex: -1, useResidentEngine: useResidentEngine)
-    }
-
-    static func activeSummary(
-        gpuMode: WhisperGPUMode,
-        gpuDeviceIndex: Int = -1,
-        useResidentEngine: Bool = true
-    ) -> String {
-        let gpuLabel: String = {
-            guard gpuMode.usesGPU else { return L("CPU 주력") }
-            let devices = availableMetalDevices()
-            let devName: String
-            if gpuDeviceIndex >= 0, gpuDeviceIndex < devices.count {
-                devName = devices[gpuDeviceIndex].name
-            } else {
-                devName = "Metal GPU"
-            }
-            return gpuMode == .assisted ? L("보조 GPU 가속 (\(devName)·자동 폴백)") : L("전체 GPU 가속 (\(devName))")
-        }()
-
-        if useResidentEngine, Tools.libwhisper != nil {
-            return L("내장 엔진 · \(gpuLabel)")
-        }
-        if gpuMode.usesGPU, Tools.whisperGPU != nil {
-            return L("외부 엔진 · \(gpuLabel)")
-        }
-        if Tools.whisper != nil {
-            return L("외부 엔진 · CPU")
-        }
+    static func activeSummary(useResidentEngine: Bool = true) -> String {
+        if useResidentEngine, Tools.libwhisper != nil { return L("내장 엔진 · \("CPU")") }
+        if Tools.whisper != nil { return L("외부 엔진 · CPU") }
         return L("없음")
-    }
-
-    static func activeSummary(useGPU: Bool = false, useResidentEngine: Bool = true) -> String {
-        activeSummary(gpuMode: useGPU ? .assisted : .cpuOnly, gpuDeviceIndex: -1, useResidentEngine: useResidentEngine)
     }
 }

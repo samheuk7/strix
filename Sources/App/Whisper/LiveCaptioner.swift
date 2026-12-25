@@ -164,11 +164,11 @@ final class LiveCaptioner {
         let tuning = Self.tuning
         let backend: WhisperBackend
         if Tools.libwhisper != nil {
-            backend = LibWhisperBackend(useGPU: tuning.useGPU, allowCPUFallback: true, session: .live)
+            backend = LibWhisperBackend(session: .live)
             // Keep the live model loaded for a while, so the next video starts without loading it again.
             await WhisperSession.live.setIdleEvict(seconds: 300)
         } else if let cli = Tools.whisper {
-            backend = WhisperCLIBackend(executable: cli, usesMetal: tuning.useGPU)
+            backend = WhisperCLIBackend(executable: cli)
         } else {
             onProblem(L("실시간 자막에 쓸 음성 인식 엔진이 없습니다."))
             return
@@ -181,7 +181,7 @@ final class LiveCaptioner {
         }
         // Load the model before the first piece, so loading isn't counted as recognition time.
         if backend is LibWhisperBackend {
-            await WhisperSession.live.prewarm(modelPath: model.url.path, useGPU: tuning.useGPU)
+            await WhisperSession.live.prewarm(modelPath: model.url.path)
         }
         let workDir = FileManager.default.temporaryDirectory.appendingPathComponent("strix-live-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
@@ -206,7 +206,7 @@ final class LiveCaptioner {
         }
 
         LiveLog.write("start \(video.title) backend=\(backend.kind) "
-                      + "model=\(model.url.lastPathComponent) threads=\(threads) gpu=\(tuning.useGPU) cached=\(covered.count)")
+                      + "model=\(model.url.lastPathComponent) threads=\(threads) cached=\(covered.count)")
         while !Task.isCancelled {
             // A line that comes back a moment late still shows for the rest of its time, so start a little
             // short of the full processing time rather than leave a gap.
@@ -332,7 +332,7 @@ final class LiveCaptioner {
     /// Expected wall time to recognize `audio` seconds, from earlier pieces (a cautious guess before any).
     private func expectedSeconds(for audio: Double) -> Double {
         // Before any piece is measured: a resident model with a short encoder window is quick.
-        guard let rate = costPerSecond else { return Self.tuning.useGPU ? 0.8 : 1.5 }
+        guard let rate = costPerSecond else { return 1.5 }
         return fixedCost + rate * audio
     }
 
@@ -425,7 +425,6 @@ final class LiveCaptioner {
         let physical = sysctlInt("hw.physicalcpu") ?? max(1, ProcessInfo.processInfo.activeProcessorCount / 2)
         let performance = sysctlInt("hw.perflevel0.physicalcpu") ?? physical
         return LiveSubtitle.tuning(appleSilicon: appleSilicon,
-                                   gpuFamilyApple7: WhisperSession.preferredFlashAttention(useGPU: true),
                                    performanceCores: performance, physicalCores: physical)
     }()
 

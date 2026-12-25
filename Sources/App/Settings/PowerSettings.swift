@@ -4,13 +4,11 @@ import AppKit
 import Translation
 #endif
 
-// 설정 > 성능: CPU/GPU·전력 모드
+// 설정 > 성능: CPU·전력 모드
 
 struct PowerSettings: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var jobs: JobQueue
-    @State private var hasGPU = false
-    @State private var metalDevices: [MetalGPUDeviceInfo] = []
 
     var body: some View {
         Form {
@@ -29,7 +27,7 @@ struct PowerSettings: View {
                             }
                         }
                     }
-                    Text(L("Strix는 CPU를 메인 엔진으로 동작합니다. 아래에서 실행 우선순위와 스레드를 조절하고, 필요할 때만 GPU를 별도로 켤 수 있습니다."))
+                    Text(L("Strix는 CPU를 메인 엔진으로 동작합니다."))
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 2)
@@ -60,49 +58,9 @@ struct PowerSettings: View {
                 }
                 LabeledContent(
                     L("현재 실행 백엔드"),
-                    value: WhisperBackendFactory.activeSummary(
-                        gpuMode: settings.whisperGPUMode,
-                        gpuDeviceIndex: settings.whisperGPUDeviceIndex,
-                        useResidentEngine: settings.useResidentEngine
-                    )
+                    value: WhisperBackendFactory.activeSummary(useResidentEngine: settings.useResidentEngine)
                 )
                 .font(.caption)
-            }
-
-            Section(L("GPU 가속 (별도 선택 옵션)")) {
-                Toggle(isOn: $settings.useGPU) {
-                    HStack(spacing: 6) {
-                        Text(L("GPU 가속 별도 사용 (Metal)"))
-                        Text(hasGPU ? L("지원") : L("미지원"))
-                            .font(.caption2.bold())
-                            .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Capsule().fill((hasGPU ? Color.green : Color.secondary).opacity(0.18)))
-                            .foregroundStyle(hasGPU ? Color.green : Color.secondary)
-                    }
-                }
-                if settings.useGPU {
-                    Picker(L("GPU 가속 강도"), selection: Binding(
-                        get: { settings.whisperGPUMode == .fullGPU ? WhisperGPUMode.fullGPU : WhisperGPUMode.assisted },
-                        set: { settings.whisperGPUMode = $0 }
-                    )) {
-                        Text(L("보조 가속 (안전 폴백 권장)")).tag(WhisperGPUMode.assisted)
-                        Text(L("최대 GPU 가속")).tag(WhisperGPUMode.fullGPU)
-                    }
-                    .pickerStyle(.segmented)
-                    Text(settings.whisperGPUMode.description)
-                        .font(.caption).foregroundStyle(.secondary)
-                    if !metalDevices.isEmpty {
-                        Picker(L("사용할 GPU 장치"), selection: $settings.whisperGPUDeviceIndex) {
-                            Text(L("자동 (기본 Metal GPU)")).tag(-1)
-                            ForEach(metalDevices) { dev in
-                                Text(dev.label).tag(dev.index)
-                            }
-                        }
-                    }
-                } else {
-                    Text(L("꺼짐 — 외장 GPU를 깨우지 않고 CPU 메인 엔진으로만 조용하게 처리합니다."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
             }
 
             Section(L("절전 · 작업 연동")) {
@@ -125,10 +83,6 @@ struct PowerSettings: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear {
-            hasGPU = WhisperBackendFactory.isGPUAvailable
-            metalDevices = WhisperBackendFactory.availableMetalDevices()
-        }
     }
 
     private func modeTint(_ mode: PowerMode) -> Color {

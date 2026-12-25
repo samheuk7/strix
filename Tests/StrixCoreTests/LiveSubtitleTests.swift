@@ -106,21 +106,19 @@ struct LiveTuningTests {
         #expect(LiveSubtitle.audioContext(forSeconds: 40) == 1500)     // never past the full window
     }
 
-    @Test func appleSiliconUsesGPUAndPerformanceCores() {
-        let t = LiveSubtitle.tuning(appleSilicon: true, gpuFamilyApple7: true, performanceCores: 4, physicalCores: 8)
-        #expect(t.useGPU)
+    @Test func appleSiliconUsesPerformanceCores() {
+        let t = LiveSubtitle.tuning(appleSilicon: true, performanceCores: 4, physicalCores: 8)
         #expect(t.threads == 4)
         #expect(t.firstLength == 3)
-        let big = LiveSubtitle.tuning(appleSilicon: true, gpuFamilyApple7: true, performanceCores: 12, physicalCores: 16)
+        let big = LiveSubtitle.tuning(appleSilicon: true, performanceCores: 12, physicalCores: 16)
         #expect(big.threads == 8)
     }
 
-    @Test func intelStaysOnCPUAndLeavesACoreForPlayback() {
-        let i9 = LiveSubtitle.tuning(appleSilicon: false, gpuFamilyApple7: false, performanceCores: 8, physicalCores: 8)
-        #expect(!i9.useGPU)
+    @Test func intelLeavesACoreForPlayback() {
+        let i9 = LiveSubtitle.tuning(appleSilicon: false, performanceCores: 8, physicalCores: 8)
         #expect(i9.threads == 7)
         #expect(i9.families.first == "small")
-        let dualCore = LiveSubtitle.tuning(appleSilicon: false, gpuFamilyApple7: false, performanceCores: 2, physicalCores: 2)
+        let dualCore = LiveSubtitle.tuning(appleSilicon: false, performanceCores: 2, physicalCores: 2)
         #expect(dualCore.threads == 2)
         #expect(dualCore.families.first == "base")
     }

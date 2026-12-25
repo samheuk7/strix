@@ -561,7 +561,7 @@ struct DependencyStatusView: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 5) {
                 status(L("ffmpeg (썸네일·분석)"), ok: Tools.ffmpeg != nil, fix: L("설정 > 부가 기능 > 범용 코덱 다운로드 (없으면 macOS 기본 기능 사용)"), optional: true)
-                status(L("음성 인식 엔진 (\(WhisperBackendFactory.activeSummary(gpuMode: settings.whisperGPUMode, gpuDeviceIndex: settings.whisperGPUDeviceIndex, useResidentEngine: settings.useResidentEngine)))"), ok: Tools.libwhisper != nil || Tools.whisper != nil, fix: L("설정 > 도구에서 경로 확인"))
+                status(L("음성 인식 엔진 (\(WhisperBackendFactory.activeSummary(useResidentEngine: settings.useResidentEngine)))"), ok: Tools.libwhisper != nil || Tools.whisper != nil, fix: L("설정 > 도구에서 경로 확인"))
                 status(L("음성 인식 데이터 \(models)개"), ok: models > 0, fix: L("설정 > 음성 인식에서 설치팩 다운로드 또는 폴더 지정"))
                 status(L("신경망 VAD"), ok: WhisperCatalog.bestVADModel != nil, fix: L("선택 사항: 없으면 국소 적응형 VAD 사용"), optional: true)
                 status(L("libmpv (모든 형식 바로 재생)"), ok: PlayerFactory.mpvAvailable, fix: L("설정 > 부가 기능 > 범용 코덱 다운로드 (없으면 macOS 기본 플레이어)"), optional: true)

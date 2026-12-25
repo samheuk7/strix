@@ -21,7 +21,7 @@ struct TranscribeSettings: View {
                 Picker(L("원본 언어"), selection: $settings.sourceLanguage) {
                     ForEach(languageOptions, id: \.code) { Text($0.name).tag($0.code) }
                 }
-                Text(L("‘자동 감지’여도 발화 구간 3곳을 먼저 판별해 언어에 가장 잘 맞는 설정을 자동으로 고릅니다. (CPU/GPU 성능 설정은 ‘성능’ 탭)"))
+                Text(L("‘자동 감지’여도 발화 구간 3곳을 먼저 판별해 언어에 가장 잘 맞는 설정을 자동으로 고릅니다. (CPU 성능 설정은 ‘성능’ 탭)"))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section(L("정확도 · 자막 레이아웃")) {

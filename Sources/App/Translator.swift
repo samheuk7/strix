@@ -1,6 +1,5 @@
 import Foundation
 import CryptoKit
-import Metal
 import NaturalLanguage
 #if canImport(Translation)
 import Translation

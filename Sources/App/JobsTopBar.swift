@@ -106,7 +106,7 @@ struct JobsToolbarTabs: View {
             runValue: jobs.userPaused ? L("일시정지") : (runningCount > 0 ? L("진행 중") : L("대기")),
             runPaused: jobs.userPaused,
             failed: jobs.failedCount,
-            powerValue: settings.activePowerMode.label + (settings.useGPU ? " + GPU" : ""),
+            powerValue: settings.activePowerMode.label,
             powerMode: settings.activePowerMode,
             presetValue: settings.preset.label,
             translateValue: translateSummary,
@@ -317,12 +317,6 @@ enum TopTabMenus {
         for m in PowerMode.allCases {
             menu.addItem(item("\(m.label) — \(m.subtitle)", icon: m.symbolName,
                               checked: settings.activePowerMode == m) { settings.applyPowerMode(m) })
-        }
-        menu.addItem(.separator())
-        menu.addItem(header(L("GPU 가속 (Metal)")))
-        for g in WhisperGPUMode.allCases {
-            menu.addItem(item(g.displayLabel, icon: g.usesGPU ? "cpu.fill" : "cpu",
-                              checked: settings.whisperGPUMode == g, tip: g.description) { settings.whisperGPUMode = g })
         }
         menu.addItem(.separator())
         menu.addItem(header(L("동시 자막 생성")))

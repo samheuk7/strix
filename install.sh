@@ -5,7 +5,7 @@
 #   ./install.sh --profile low             # 2019 MBP 13"/14" 기본형급 (4코어 · 8GB)
 #   ./install.sh --profile standard        # 2019 MBP 16" 기본형급 (6코어 · 16GB)
 #   ./install.sh --profile high            # 고사양 (8코어+ · 32GB+)
-#   선택 플래그: --essential-pack  --gpu  --translate  --neural-vad  --no-build  --no-launch
+#   선택 플래그: --essential-pack  --translate  --neural-vad  --no-build  --no-launch
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -24,7 +24,6 @@ else
 fi
 
 PROFILE=""
-USE_GPU="false"
 USE_AD_CUT="false"
 USE_CLOUD_AI="false"
 USE_TRANSLATE="true"
@@ -43,7 +42,6 @@ while [ $# -gt 0 ]; do
       ;;
     --essential-pack) INSTALL_ESSENTIAL_PACK="true"; shift ;;
     --no-essential-pack) INSTALL_ESSENTIAL_PACK="false"; shift ;;
-    --gpu) USE_GPU="true"; shift ;;
     --ad-cut) USE_AD_CUT="true"; shift ;;
     --cloud-ai) USE_CLOUD_AI="true"; shift ;;
     --translate) USE_TRANSLATE="true"; shift ;;
@@ -88,11 +86,6 @@ if [ "$NON_INTERACTIVE" = "false" ] && [ -t 0 ]; then
   printf "  - 광고 장면 자동 자르기(macOS 기본 기능) 켜기? [y/N]: "
   read -r yn
   [[ "${yn:-}" =~ ^[Yy]$ ]] && USE_AD_CUT="true"
-  if [ "$PROFILE" != "low" ]; then
-    printf "  - 그래픽카드(Metal GPU) 가속 사용? [y/N]: "
-    read -r yn
-    [[ "${yn:-}" =~ ^[Yy]$ ]] && USE_GPU="true"
-  fi
   printf "  - 외부 AI API 키 사용 켜기? [y/N]: "
   read -r yn
   [[ "${yn:-}" =~ ^[Yy]$ ]] && USE_CLOUD_AI="true"
@@ -111,7 +104,6 @@ case "$PROFILE" in
     PROFILE_KR="저사양"
     THREADS=$(( CORES - 1 )); [ "$THREADS" -gt 3 ] && THREADS=3; [ "$THREADS" -lt 2 ] && THREADS=2
     PRESET="빠름"
-    USE_GPU="false"
     ;;
   standard|기본형)
     PROFILE_KR="기본형"
@@ -174,13 +166,6 @@ defaults write "$DOMAIN" hasCompletedSetup -bool true
 defaults write "$DOMAIN" hardwareProfile -string "$PROFILE_KR"
 defaults write "$DOMAIN" threads -int "$THREADS"
 defaults write "$DOMAIN" preset -string "$PRESET"
-defaults write "$DOMAIN" whisperUseGPU -bool "$USE_GPU"
-if [ "$USE_GPU" = "true" ]; then
-  defaults write "$DOMAIN" whisperGPUMode -string "보조 GPU 가속"
-else
-  defaults write "$DOMAIN" whisperGPUMode -string "CPU 전용"
-fi
-defaults write "$DOMAIN" whisperGPUDeviceIndex -int -1
 defaults write "$DOMAIN" addonResidentEngine -bool true
 defaults write "$DOMAIN" useSmartVAD -bool true
 defaults write "$DOMAIN" filterHallucinations -bool true

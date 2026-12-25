@@ -32,9 +32,6 @@ extension JobQueue {
             audioTrack: settings.audioTrack,
             dialogueBoost: settings.dialogueBoost,
             lineLength: settings.lineLength,
-            useGPU: settings.whisperGPUMode.usesGPU,
-            gpuMode: settings.whisperGPUMode,
-            gpuDeviceIndex: settings.whisperGPUDeviceIndex,
             useNeuralVAD: settings.useNeuralVAD,
             useResidentEngine: settings.useResidentEngine,
             hardwareProfile: settings.hardwareProfile,
@@ -79,7 +76,7 @@ extension JobQueue {
             }
         }
         let report = reporter(job.id, flag: flag)
-        let engineLabel = L("음성 인식 · \(settings.whisperGPUMode.displayLabel)")
+        let engineLabel = L("음성 인식 · CPU")
         update(job.id) {
             $0.engineCategory = .transcribe
             $0.engineBadge = engineLabel
@@ -125,7 +122,7 @@ extension JobQueue {
         tr.cleanup()
         announceFinishedSubtitle(videoID: video.id, path: finishedPath)
         update(job.id) {
-            $0.note = (result.warning == nil ? L("자막 생성 완료") : L("자막 확인 필요")) + " (\(languageName(result.language)) · \(result.backend.usesGPU ? engineLabel : L("음성 인식 · CPU")))"
+            $0.note = (result.warning == nil ? L("자막 생성 완료") : L("자막 확인 필요")) + " (\(languageName(result.language)) · \(engineLabel))"
         }
         if settings.enableAdCut, settings.autoCutAdsAfterTranscribe {
             enqueueCutAds([video.id])
@@ -295,7 +292,10 @@ extension JobQueue {
     ) async throws -> [String] {
         let srcCode = sourceLang.isEmpty ? "auto" : sourceLang
         // Skip targets identical to the spoken language (zh vs zh-Hant stay distinct).
-        let targets = settings.allTargetLanguages.filter { $0.lowercased() != srcCode.lowercased() }
+        let wanted = settings.allTargetLanguages.filter { $0.lowercased() != srcCode.lowercased() }
+        let onlyMissing = jobs.first(where: { $0.id == jobID })?.onlyMissing == true
+        let have = onlyMissing ? subtitleLanguages(of: library.subtitles(for: video.id)) : []
+        let targets = wanted.filter { !have.contains(SubtitleDedup.normLang($0)) }
         guard !targets.isEmpty else {
             update(jobID) { $0.note = L("원본 언어와 번역 언어가 같아 번역을 건너뛰었습니다") }
             return []
@@ -313,6 +313,9 @@ extension JobQueue {
         let span = progressRange.upperBound - lo
         let makeBilingual = settings.makeBilingual
         let primary = targets.first!
+        // The main language is already there: add the other ones without changing what the viewer sees.
+        let addsOthersOnly = primary != wanted.first
+        if addsOthersOnly { shown = true }
         let optsByTarget = Dictionary(uniqueKeysWithValues: targets.map { ($0, settings.translateOptions(source: srcCode, target: $0)) })
         let concurrency = max(1, min(targets.count, settings.multiTranslateConcurrency))
 
@@ -368,7 +371,7 @@ extension JobQueue {
                     try SubtitleIO.render(translated, format: .srt, content: .translation).write(to: trURL, atomically: true, encoding: .utf8)
                     library.registerSubtitle(videoID: video.id, url: trURL, lang: target, kind: "translated", model: opts.model, cues: translated)
                     // Bilingual ASS only for the primary language to avoid flooding the folder.
-                    if makeBilingual && target == primary {
+                    if makeBilingual && target == primary && !addsOthersOnly {
                         let src = sourceLang.isEmpty ? "orig" : sourceLang
                         let biURL = outputURL(for: video, suffix: "\(target)+\(src)", ext: "ass", avoiding: sourcePath)
                         try SubtitleIO.render(translated, format: .ass, content: .bilingual, title: video.title)
@@ -377,7 +380,7 @@ extension JobQueue {
                     }
                     succeeded.append(target)
                     paths[target] = trURL.path
-                    if target == primary {
+                    if target == primary && !addsOthersOnly {
                         announceFinishedSubtitle(videoID: video.id, path: trURL.path)
                         shown = true
                     }

@@ -59,7 +59,7 @@ xcrun swiftc $OPT -num-threads "$JOBS" -swift-version 5 -parse-as-library -targe
   Sources/App/*.swift Sources/App/Whisper/*.swift Sources/App/Settings/*.swift \
   "$OUT/obj/mpv_shim.o" "$OUT/obj/whisper_shim.o" \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
-  -lsqlite3 -framework OpenGL -framework Metal -framework NaturalLanguage -Xlinker -weak_framework -Xlinker Translation -framework AVFoundation -framework CoreMedia -framework LocalAuthentication -framework Accelerate -framework UserNotifications \
+  -lsqlite3 -framework OpenGL -framework NaturalLanguage -Xlinker -weak_framework -Xlinker Translation -framework AVFoundation -framework CoreMedia -framework LocalAuthentication -framework Accelerate -framework UserNotifications \
   -o "$APP/Contents/MacOS/Strix"
 
 cp Resources/Info.plist "$APP/Contents/Info.plist"

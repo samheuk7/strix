@@ -93,8 +93,6 @@ extension LiveSubtitle {
 
     /// How real-time captions run on this Mac.
     struct Tuning: Equatable, Sendable {
-        /// Run on the GPU (Metal). Only Apple Silicon: on Intel Macs Metal is slower than the CPU here.
-        var useGPU: Bool
         var threads: Int
         /// Model families to try, fastest-acceptable first.
         var families: [String]
@@ -102,18 +100,18 @@ extension LiveSubtitle {
         var firstLength: Double
     }
 
-    /// Picks settings from the hardware: Apple Silicon uses the GPU and its performance cores;
+    /// Picks settings from the hardware: Apple Silicon uses its performance cores;
     /// Intel uses physical cores (one is left for playback), and older Intel Macs start on a smaller model.
-    static func tuning(appleSilicon: Bool, gpuFamilyApple7: Bool, performanceCores: Int, physicalCores: Int) -> Tuning {
+    static func tuning(appleSilicon: Bool, performanceCores: Int, physicalCores: Int) -> Tuning {
         if appleSilicon {
             let p = max(2, performanceCores)
-            return Tuning(useGPU: gpuFamilyApple7, threads: min(8, max(4, p)),
+            return Tuning(threads: min(8, max(4, p)),
                           families: ["small", "base", "tiny"], firstLength: 3)
         }
         let c = max(2, physicalCores)
         let threads = min(8, max(2, c - 1))
         let families = c >= 6 ? ["small", "base", "tiny"] : ["base", "small", "tiny"]
-        return Tuning(useGPU: false, threads: threads, families: families, firstLength: 4)
+        return Tuning(threads: threads, families: families, firstLength: 4)
     }
 }
 

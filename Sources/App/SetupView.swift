@@ -12,14 +12,12 @@ struct SetupWizardView: View {
     @State private var enableTranslation = true
     @State private var enableAdCut = false
     @State private var enableCloudAI = false
-    @State private var whisperGPUMode: WhisperGPUMode = .cpuOnly
     @State private var useNeuralVAD = false
     @State private var useResidentEngine = true
     @State private var useMPV = true
     @State private var selectEssentialPack = true
     @State private var selectedOptionalFiles: Set<String> = []
 
-    @State private var hasGPU = false
     @State private var hasNeuralVAD = false
     @State private var hasResident = false
     @State private var hasMPV = false
@@ -48,7 +46,6 @@ struct SetupWizardView: View {
                         ForEach(HardwareProfile.allCases) { prof in
                             Button {
                                 selectedProfile = prof
-                                if prof == .low { whisperGPUMode = .cpuOnly }
                             } label: {
                                 HStack(alignment: .top, spacing: 10) {
                                     Image(systemName: selectedProfile == prof ? "checkmark.circle.fill" : "circle")
@@ -91,29 +88,6 @@ struct SetupWizardView: View {
                                 ? L("온디바이스 다국어 번역 · 이중 자막 (Mac 언어팩 \(langPackSummary.installed)개 감지됨)")
                                 : L("온디바이스 다국어 번역 · 이중 자막 (Apple 내장 · 우선)")
                             toggleRow(trTitle, installed: OnDeviceTranslationHelper.isSupportedOS, isOn: $enableTranslation)
-                            HStack {
-                                Toggle(L("GPU 가속 별도 사용 (선택 · 기본은 CPU 메인)"), isOn: Binding(
-                                    get: { whisperGPUMode.usesGPU },
-                                    set: { whisperGPUMode = $0 ? .assisted : .cpuOnly }
-                                ))
-                                Spacer()
-                                if whisperGPUMode.usesGPU {
-                                    Picker("", selection: Binding(
-                                        get: { whisperGPUMode == .fullGPU ? WhisperGPUMode.fullGPU : WhisperGPUMode.assisted },
-                                        set: { whisperGPUMode = $0 }
-                                    )) {
-                                        Text(L("보조")).tag(WhisperGPUMode.assisted)
-                                        Text(L("최대")).tag(WhisperGPUMode.fullGPU)
-                                    }
-                                    .labelsHidden()
-                                    .frame(width: 90)
-                                }
-                                Text(hasGPU ? L("GPU 지원") : "CPU")
-                                    .font(.caption2.bold())
-                                    .padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(Capsule().fill((hasGPU ? Color.green : Color.secondary).opacity(0.18)))
-                                    .foregroundStyle(hasGPU ? Color.green : Color.secondary)
-                            }
                             toggleRow(L("고속 상주 음성 엔진"), installed: hasResident, isOn: $useResidentEngine)
                             toggleRow(L("광고 장면 자동 자르기 (macOS 기본 기능)"), installed: true, isOn: $enableAdCut)
                             toggleRow(L("신경망 VAD"), installed: hasNeuralVAD, isOn: $useNeuralVAD)
@@ -250,7 +224,6 @@ struct SetupWizardView: View {
                                     if selectEssentialPack {
                                         useNeuralVAD = true
                                         useResidentEngine = hasResident
-                                        if selectedProfile == .low { whisperGPUMode = .cpuOnly }
                                     }
                                 }
                                 .buttonStyle(.borderedProminent)
@@ -278,8 +251,6 @@ struct SetupWizardView: View {
                     settings.enableAdCut = enableAdCut
                     settings.enableCloudAI = enableCloudAI
                     settings.enableTranslation = enableTranslation
-                    settings.whisperGPUMode = whisperGPUMode
-                    settings.useGPU = whisperGPUMode.usesGPU
                     settings.useNeuralVAD = useNeuralVAD
                     settings.useResidentEngine = useResidentEngine
                     settings.useMPV = useMPV
@@ -295,7 +266,6 @@ struct SetupWizardView: View {
         .frame(minWidth: 520, idealWidth: 620, maxWidth: 820, minHeight: 540, idealHeight: 700, maxHeight: 860)
         .onAppear {
             modelManager.refreshInstalled()
-            hasGPU = WhisperBackendFactory.isGPUAvailable
             hasNeuralVAD = WhisperCatalog.bestVADModel != nil
             hasResident = Tools.libwhisper != nil
             hasMPV = PlayerFactory.mpvAvailable
@@ -304,9 +274,6 @@ struct SetupWizardView: View {
             enableAdCut = settings.enableAdCut
             enableCloudAI = settings.enableCloudAI
             enableTranslation = settings.hasCompletedSetup ? settings.enableTranslation : true
-            whisperGPUMode = settings.hasCompletedSetup
-                ? settings.whisperGPUMode
-                : .cpuOnly
             useNeuralVAD = settings.useNeuralVAD
             useResidentEngine = settings.hasCompletedSetup ? settings.useResidentEngine : hasResident
             useMPV = settings.hasCompletedSetup ? settings.useMPV : hasMPV

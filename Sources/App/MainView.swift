@@ -992,6 +992,10 @@ struct VideoContextMenu: View {
         }
         Button(L("자막 생성 (\(ids.count))")) { jobs.enqueueTranscribe(Array(ids), translateAfter: false) }
         Button(L("자막 생성 + \(settings.targetLanguagesLabel) \(settings.translationProvider.shortBadge) (\(ids.count))")) { jobs.enqueueTranscribe(Array(ids), translateAfter: true) }
+        if settings.enableTranslation {
+            Button(L("선택한 영상의 자막만 번역")) { app.translateExistingSubtitles(ids) }
+                .disabled(!ids.contains { (library.video($0)?.subtitleCount ?? 0) > 0 })
+        }
         Divider()
         Menu(L("태그 추가")) {
             ForEach(library.tags) { t in Button(t.name) { library.addTag(named: t.name, to: ids) } }

@@ -2,7 +2,7 @@ import Foundation
 
 /// Finds recognition output that is broken rather than merely wrong.
 ///
-/// On Intel Macs with discrete AMD graphics, Metal can return corrupted results without reporting an error.
+/// Subtitles made on the GPU by earlier versions could be corrupted without any error being reported.
 /// The lines then look like "、 � ガ 。": undecodable bytes and stray punctuation instead of sentences.
 enum TranscriptQuality {
     /// Share of broken lines from which a whole window counts as broken.

@@ -27,7 +27,7 @@ enum SettingsSectionTab: String, CaseIterable, Identifiable {
     }
     var fullTitle: String {
         switch self {
-        case .power: return L("성능 · 전력 (CPU/GPU)")
+        case .power: return L("성능 · 전력 (CPU)")
         case .transcribe: return L("음성 인식 (원문 자막 만들기)")
         case .translate: return L("번역 (다른 언어 자막 만들기)")
         case .addons: return L("부가 기능 · AI 연동 켜기/끄기")

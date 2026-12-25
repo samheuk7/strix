@@ -87,7 +87,6 @@ enum Tools {
 
     static var ffmpeg: String? { find(["ffmpeg"], override: ffmpegOverride) }
     static var whisper: String? { find(["whisper-cli", "whisper-cpp", "whisper"], override: whisperOverride) }
-    static var whisperGPU: String? { find(["whisper-cli-metal"], override: "") }
 
     static var libwhisper: String? {
         let extra = libwhisperOverride

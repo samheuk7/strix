@@ -23,7 +23,7 @@ struct AddOnSettings: View {
     var body: some View {
         Form {
             Section {
-                Text(L("부가 기능 활성화 및 외부 AI 연결·인증 정보를 관리합니다. (CPU/GPU 성능 설정은 ‘성능’ 탭, 번역 세부 옵션은 ‘번역’ 탭)"))
+                Text(L("부가 기능 활성화 및 외부 AI 연결·인증 정보를 관리합니다. (CPU 성능 설정은 ‘성능’ 탭, 번역 세부 옵션은 ‘번역’ 탭)"))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section(L("영상 · 자막 편의 기능")) {

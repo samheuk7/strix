@@ -78,24 +78,6 @@ final class AppSettings: ObservableObject {
     /// 광고 자르기 때 외부 AI API로 광고 구간을 한 번 더 판별 (외부 AI가 켜져 있을 때만)
     @Published var useAIForAdCut: Bool { didSet { d.set(useAIForAdCut, forKey: "addonAdCutAI") } }
     @Published var enableCloudAI: Bool { didSet { d.set(enableCloudAI, forKey: "addonCloudAI") } }
-    @Published var useGPU: Bool {
-        didSet {
-            d.set(useGPU, forKey: "whisperUseGPU")
-            if !useGPU && whisperGPUMode != .cpuOnly {
-                whisperGPUMode = .cpuOnly
-            } else if useGPU && whisperGPUMode == .cpuOnly {
-                whisperGPUMode = .assisted
-            }
-        }
-    }
-    @Published var whisperGPUMode: WhisperGPUMode {
-        didSet {
-            d.set(whisperGPUMode.rawValue, forKey: "whisperGPUMode")
-            let wantsGPU = whisperGPUMode.usesGPU
-            if useGPU != wantsGPU { useGPU = wantsGPU }
-        }
-    }
-    @Published var whisperGPUDeviceIndex: Int { didSet { d.set(whisperGPUDeviceIndex, forKey: "whisperGPUDeviceIndex") } }
     @Published var useNeuralVAD: Bool { didSet { d.set(useNeuralVAD, forKey: "addonNeuralVAD") } }
     @Published var useResidentEngine: Bool { didSet { d.set(useResidentEngine, forKey: "addonResidentEngine") } }
     @Published var useMPV: Bool { didSet { d.set(useMPV, forKey: "addonUseMPV") } }
@@ -187,11 +169,6 @@ final class AppSettings: ObservableObject {
         autoCutAdsAfterTranscribe = b("addonAutoCutAds", false)
         useAIForAdCut = b("addonAdCutAI", false)
         enableCloudAI = b("addonCloudAI", false)
-        let savedUseGPU = b("whisperUseGPU", false)
-        let savedGPUMode = WhisperGPUMode(stored: s("whisperGPUMode", "")) ?? (savedUseGPU ? .assisted : .cpuOnly)
-        whisperGPUMode = savedGPUMode
-        useGPU = savedGPUMode.usesGPU
-        whisperGPUDeviceIndex = i("whisperGPUDeviceIndex", -1)
         useNeuralVAD = b("addonNeuralVAD", false)
         useResidentEngine = b("addonResidentEngine", Tools.libwhisper != nil)
         useMPV = b("addonUseMPV", PlayerFactory.mpvAvailable)
@@ -247,7 +224,7 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// Current effective 1-click CPU power mode (independent of the optional GPU toggle).
+    /// Current effective 1-click CPU power mode.
     var activePowerMode: PowerMode {
         switch whisperPriority {
         case .eco, .background: return .eco
@@ -256,7 +233,7 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// Applies a 1-click CPU power/performance preset without forcing GPU on or off.
+    /// Applies a 1-click CPU power/performance preset.
     func applyPowerMode(_ mode: PowerMode) {
         switch mode {
         case .eco:
@@ -276,16 +253,12 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// Applies a hardware profile's tuned defaults (CPU-primary by default; GPU assist remains opt-in).
+    /// Applies a hardware profile's tuned defaults.
     func applyHardwareProfile(_ profile: HardwareProfile) {
         hardwareProfile = profile
         threads = profile.defaultThreads
         preset = profile.defaultPreset
         pauseJobsWhilePlaying = (profile != .high)
-        if profile == .low {
-            whisperGPUMode = .cpuOnly
-            useGPU = false
-        }
     }
 
     var translationModel: String {

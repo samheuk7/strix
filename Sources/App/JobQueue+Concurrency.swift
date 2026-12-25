@@ -26,11 +26,10 @@ extension JobQueue {
         }
     }
 
-    /// 자막 생성을 여러 개 동시에 돌릴 때, 작업마다 CPU 스레드를 나눠 줌 (CPU로 인식할 때만).
+    /// 자막 생성을 여러 개 동시에 돌릴 때, 작업마다 CPU 스레드를 나눠 줌.
     /// 각 작업이 설정한 스레드를 다 쓰면 물리 코어보다 스레드가 많아져 서로 느려짐.
     /// 측정(Intel i9 8코어): 7스레드 0.52배, 4스레드 0.47배 → 4스레드씩 둘이 한 작업 7스레드보다 거의 두 배 많이 처리.
     func threadsForParallelJobs(_ requested: Int) -> Int {
-        guard !settings.whisperGPUMode.usesGPU else { return requested }
         let queuedTranscribes = jobs.filter { j in
             guard j.state == .queued else { return false }
             if case .transcribe = j.kind { return true }
@@ -46,10 +45,6 @@ extension JobQueue {
         var n = settings.whisperConcurrency > 0
             ? settings.whisperConcurrency
             : Self.autoWhisperConcurrency(profile: settings.hardwareProfile)
-        // GPU 가속 중이면 그래픽 메모리 여유만큼만 (모델 컨텍스트마다 VRAM 사용)
-        if settings.whisperGPUMode.usesGPU {
-            n = min(n, WhisperSession.maxGPUContexts())
-        }
         // 발열이 심하거나 저전력 모드면 하나씩만
         let thermal = ProcessInfo.processInfo.thermalState
         if thermal == .serious || thermal == .critical || ProcessInfo.processInfo.isLowPowerModeEnabled {
@@ -64,7 +59,6 @@ extension JobQueue {
         let thermal = ProcessInfo.processInfo.thermalState
         if thermal == .serious || thermal == .critical { return L("Mac 발열이 높아 1개로 제한") }
         if ProcessInfo.processInfo.isLowPowerModeEnabled { return L("저전력 모드라 1개로 제한") }
-        if settings.whisperGPUMode.usesGPU && WhisperSession.maxGPUContexts() < 2 { return L("그래픽 메모리 여유가 부족해 1개로 제한") }
         return nil
     }
 
