@@ -210,6 +210,8 @@ Sources/CShim/        런타임 동적 로드 C 브리지 (없어도 빌드·실
 
 Strix는 [GNU General Public License v3.0](LICENSE)으로 배포됩니다. 앱에 GPL 라이선스인 libmpv가 함께 포장되기 때문입니다. Copyright (C) 2026 samheuk7
 
+이 소프트웨어는 "있는 그대로" 제공되며, 관련 법이 허용하는 범위에서 어떤 보증도 하지 않습니다. 사용으로 생긴 영상·자막 등 데이터 손실이나 그 밖의 손해에 대해 개발자는 책임지지 않습니다. 자세한 내용은 [LICENSE](LICENSE) 15~17조를 참고하세요.
+
 Strix가 사용하거나 연동하는 오픈소스 컴포넌트 및 모델의 라이선스 고지는 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)에 기재되어 있습니다.
 
 ## 후원하기 (Support)
