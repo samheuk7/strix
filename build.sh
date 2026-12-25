@@ -62,6 +62,16 @@ xcrun swiftc $OPT -num-threads "$JOBS" -swift-version 5 -parse-as-library -targe
   -lsqlite3 -framework OpenGL -framework NaturalLanguage -Xlinker -weak_framework -Xlinker Translation -framework AVFoundation -framework CoreMedia -framework LocalAuthentication -framework Accelerate -framework UserNotifications \
   -o "$APP/Contents/MacOS/Strix"
 
+# 역설계 난이도 높이기: 배포 바이너리에서 로컬 기호를 제거한다(서명 전에 해야 함).
+# 기호가 남은 원본은 크래시 해석용으로 build/symbols/<버전>에 보관한다(배포 안 함).
+if [ "$MODE" != "debug" ]; then
+  SYM="$OUT/symbols/$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
+  mkdir -p "$SYM"
+  cp "$APP/Contents/MacOS/Strix" "$SYM/Strix-$ARCH.unstripped"
+  xcrun strip -x "$APP/Contents/MacOS/Strix"
+  rm -rf "$APP/Contents/MacOS/Strix.dSYM"  # debug 빌드가 남긴 기호 파일
+fi
+
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 
