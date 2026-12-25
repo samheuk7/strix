@@ -46,16 +46,16 @@ struct VideoInspector: View {
         GeometryReader { geo in
             let w = geo.size.width
             ScrollView {
-                if w >= 740 {
-                    HStack(alignment: .top, spacing: 14) {
+                if w >= 800 {
+                    HStack(alignment: .top, spacing: 10) {
                         overviewColumn
-                            .frame(minWidth: 210, maxWidth: 280)
+                            .frame(width: Self.overviewWidth)
                         Divider()
                         subtitleColumn
-                            .frame(minWidth: 220, maxWidth: .infinity)
+                            .frame(maxWidth: .infinity)
                         Divider()
                         tagsAndNotesColumn
-                            .frame(minWidth: 200, maxWidth: 320)
+                            .frame(width: Self.tagsWidth(in: w))
                     }
                     .padding(12)
                 } else if w >= 480 {
@@ -84,44 +84,33 @@ struct VideoInspector: View {
         .onChange(of: library.revision) { _, _ in reload() }
     }
 
+    /// 썸네일 옆에 재생 버튼 세 개가 한 줄로 들어가는 폭
+    private static let overviewWidth: CGFloat = 356
+
+    /// 태그 칸은 좁게 두고 남는 폭을 자막 칸에 줍니다 (자막 버튼이 한 줄로 들어가도록)
+    private static func tagsWidth(in total: CGFloat) -> CGFloat {
+        min(320, max(140, (total - overviewWidth) * 0.27))
+    }
+
     // MARK: Column 1 — Thumbnail, Play, Metadata
 
     private var overviewColumn: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
-                AsyncThumb(url: AppPaths.thumb(video.id), version: video.thumbVer)
-                    .frame(width: 112, height: 63)
-                    .background(Color.black)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .blur(radius: settings.blurThumbnails ? 12 : 0)
-                    .onTapGesture(count: 2) { playerHost.play(video.id) }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(video.title)
-                        .font(.callout.bold())
-                        .lineLimit(2)
-                        .textSelection(.enabled)
-                }
-            }
-
-            // 썸네일 옆은 좁아서 버튼 글자가 잘리므로 아래 줄에 둡니다 (폭이 모자라면 다음 줄로 넘어감)
-            FlowLayout(spacing: 6) {
-                Button { playerHost.play(video.id) } label: {
-                    Label(video.resumePos > 5 ? L("이어서 (\(Fmt.time(video.resumePos)))") : L("재생"), systemImage: "play.fill")
-                }
-                .controlSize(.small)
-                .buttonStyle(.borderedProminent)
-                if video.resumePos > 5 {
-                    Button { playerHost.play(video.id, start: 0) } label: {
-                        Label(L("처음부터"), systemImage: "backward.end.fill")
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 10) {
+                    thumbnail
+                    VStack(alignment: .leading, spacing: 6) {
+                        titleText
+                        playButtons
                     }
-                    .controlSize(.small)
-                    .help(L("처음부터 다시 보기"))
                 }
-                Button { library.revealInFinder([video.id]) } label: { Image(systemName: "folder") }
-                    .controlSize(.small)
-                    .help(L("Finder에서 보기"))
-                    .accessibilityLabel(L("Finder에서 보기"))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 10) {
+                        thumbnail
+                        titleText
+                    }
+                    playButtons
+                }
             }
 
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 3) {
@@ -132,6 +121,46 @@ struct VideoInspector: View {
             }
             .font(.caption2)
         }
+    }
+
+    private var thumbnail: some View {
+        AsyncThumb(url: AppPaths.thumb(video.id), version: video.thumbVer)
+            .frame(width: 96, height: 54)
+            .background(Color.black)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .blur(radius: settings.blurThumbnails ? 12 : 0)
+            .onTapGesture(count: 2) { playerHost.play(video.id) }
+    }
+
+    /// 제목이 길어도 버튼 자리를 고르는 데 영향을 주지 않도록 기본 폭을 0으로 둡니다
+    private var titleText: some View {
+        Text(video.title)
+            .font(.callout.bold())
+            .lineLimit(2)
+            .textSelection(.enabled)
+            .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var playButtons: some View {
+        HStack(spacing: 6) {
+            Button { playerHost.play(video.id) } label: {
+                Label(video.resumePos > 5 ? L("이어서 (\(Fmt.time(video.resumePos)))") : L("재생"), systemImage: "play.fill")
+            }
+            .controlSize(.small)
+            .buttonStyle(.borderedProminent)
+            if video.resumePos > 5 {
+                Button { playerHost.play(video.id, start: 0) } label: {
+                    Label(L("처음부터"), systemImage: "backward.end.fill")
+                }
+                .controlSize(.small)
+                .help(L("처음부터 다시 보기"))
+            }
+            Button { library.revealInFinder([video.id]) } label: { Image(systemName: "folder") }
+                .controlSize(.small)
+                .help(L("Finder에서 보기"))
+                .accessibilityLabel(L("Finder에서 보기"))
+        }
+        .fixedSize()
     }
 
     // MARK: Column 2 — Subtitles, Jobs, AI Summary, AdCut
@@ -169,35 +198,10 @@ struct VideoInspector: View {
                     .buttonStyle(.link).font(.caption2)
             }
 
-            FlowLayout(spacing: 6) {
-                Button { jobs.enqueueTranscribe([video.id], translateAfter: false) } label: {
-                    Label(L("자막 생성"), systemImage: "waveform")
-                }
-                .controlSize(.small)
-                if settings.enableTranslation {
-                    let trIcon = settings.translationProvider.isOnDevice ? "laptopcomputer" : "sparkles"
-                    let trText = settings.translationProvider.isOnDevice ? L("+ 온디바이스 번역") : L("+ AI 번역")
-                    Button { jobs.enqueueTranscribe([video.id], translateAfter: true) } label: {
-                        Label(trText, systemImage: trIcon)
-                    }
-                    .controlSize(.small)
-                    .help(L("자막 생성 후 \(settings.targetLanguagesLabel)로 \(settings.translationProvider.shortBadge) 자동 실행"))
-                }
-                if !subs.isEmpty {
-                    Button { runSummaryAndChapters() } label: {
-                        Label(isSummarizing ? L("AI 분석 중…") : L("AI 요약·챕터"), systemImage: "sparkles")
-                    }
-                    .controlSize(.small)
-                    .disabled(isSummarizing)
-                    .help(L("자막을 AI로 분석해 3줄 요약(메모)과 타임스탬프 챕터(북마크)를 자동 생성합니다"))
-                }
-                if settings.enableAdCut {
-                    Button { jobs.enqueueCutAds([video.id]) } label: {
-                        Label(L("광고 자르기"), systemImage: "scissors")
-                    }
-                    .controlSize(.small)
-                    .help(L("광고·스폰서 구간을 자동 감지해 잘라낸 새 영상을 만듭니다 (원본 보존)"))
-                }
+            ViewThatFits(in: .horizontal) {
+                subtitleButtons(mainTitle: true, otherTitles: true)
+                subtitleButtons(mainTitle: true, otherTitles: false)
+                subtitleButtons(mainTitle: false, otherTitles: false)
             }
 
             if let summaryStatus {
@@ -291,6 +295,47 @@ struct VideoInspector: View {
                     }
                 }
             }
+        }
+    }
+
+    /// 항상 한 줄로 보이는 자막 버튼. 폭이 모자라면 글자를 빼고 아이콘만 둡니다 (이름은 도움말로 표시)
+    private func subtitleButtons(mainTitle: Bool, otherTitles: Bool) -> some View {
+        HStack(spacing: 6) {
+            Button { jobs.enqueueTranscribe([video.id], translateAfter: false) } label: {
+                buttonLabel(L("자막 생성"), icon: "waveform", showsTitle: mainTitle)
+            }
+            .help(L("자막 생성"))
+            if settings.enableTranslation {
+                let trIcon = settings.translationProvider.isOnDevice ? "laptopcomputer" : "sparkles"
+                let trText = settings.translationProvider.isOnDevice ? L("+ 온디바이스 번역") : L("+ AI 번역")
+                Button { jobs.enqueueTranscribe([video.id], translateAfter: true) } label: {
+                    buttonLabel(trText, icon: trIcon, showsTitle: otherTitles)
+                }
+                .help(L("자막 생성 후 \(settings.targetLanguagesLabel)로 \(settings.translationProvider.shortBadge) 자동 실행"))
+            }
+            if !subs.isEmpty {
+                Button { runSummaryAndChapters() } label: {
+                    buttonLabel(isSummarizing ? L("AI 분석 중…") : L("AI 요약·챕터"), icon: otherTitles ? "sparkles" : "list.star", showsTitle: otherTitles)
+                }
+                .disabled(isSummarizing)
+                .help(L("자막을 AI로 분석해 3줄 요약(메모)과 타임스탬프 챕터(북마크)를 자동 생성합니다"))
+            }
+            if settings.enableAdCut {
+                Button { jobs.enqueueCutAds([video.id]) } label: {
+                    buttonLabel(L("광고 자르기"), icon: "scissors", showsTitle: otherTitles)
+                }
+                .help(L("광고·스폰서 구간을 자동 감지해 잘라낸 새 영상을 만듭니다 (원본 보존)"))
+            }
+        }
+        .controlSize(.small)
+        .fixedSize()
+    }
+
+    @ViewBuilder private func buttonLabel(_ title: String, icon: String, showsTitle: Bool) -> some View {
+        if showsTitle {
+            Label(title, systemImage: icon)
+        } else {
+            Image(systemName: icon).accessibilityLabel(title)
         }
     }
 
