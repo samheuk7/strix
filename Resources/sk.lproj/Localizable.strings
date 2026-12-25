@@ -896,7 +896,6 @@
 "실행 취소" = "Odvolať akciu";
 "자막 생성 후 광고 구간 자동으로 찾기 (자르기 전에 확인)" = "Po vytvorení titulkov automaticky hľadať reklamy (kontrola pred vystrihnutím)";
 "하루에 한 번 새 버전 확인 (GitHub)" = "Raz denne zisťovať novú verziu (GitHub)";
-"라이브러리에 저장하지 못했습니다" = "Uloženie do knižnice zlyhalo";
 "디스크 공간이나 권한을 확인하세요. 지금 바꾸는 내용은 저장되지 않을 수 있습니다." = "Skontrolujte miesto na disku a oprávnenia. Zmeny, ktoré teraz urobíte, sa nemusia uložiť.";
 "새 버전을 확인하지 못했습니다" = "Novú verziu sa nepodarilo zistiť";
 "최신 버전을 쓰고 있습니다" = "Máte najnovšiu verziu";
@@ -912,3 +911,11 @@
 "휴지통에서 되돌릴 수 있습니다. 지우는 파일의 태그·별점·메모·북마크는 남기는 파일로 옮깁니다." = "Súbory možno obnoviť z koša. Štítky, hodnotenia, poznámky a záložky vymazaných súborov sa presunú k súboru, ktorý si necháte.";
 "확인하고 자르기…" = "Skontrolovať a vystrihnúť…";
 "선택한 구간을 뺀 새 영상을 만듭니다. 원본 파일은 그대로 둡니다." = "Vytvorí nové video bez vybraných častí. Pôvodný súbor sa nezmení.";
+"영상 목록, 태그, 별점, 북마크가 고른 시점으로 돌아갑니다. 영상과 자막 파일은 바뀌지 않으며, 지금 라이브러리도 백업으로 남깁니다. 대기 중인 작업은 취소됩니다." = "Zoznam videí, značky, hodnotenia a záložky sa vrátia do zvoleného okamihu. Súbory videí a titulkov sa nezmenia a súčasná knižnica sa uchová ako záloha. Čakajúce úlohy sa zrušia.";
+"백업이 없습니다" = "Žiadne zálohy";
+"종료하고 되돌리기" = "Ukončiť a obnoviť";
+"Strix를 다시 열면 되돌아갑니다" = "Knižnica sa obnoví pri ďalšom otvorení aplikácie Strix";
+"백업에서 되돌리기…" = "Obnoviť zo zálohy…";
+"하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Zálohuje sa automaticky raz denne a pred zmenou formátu knižnice.";
+"라이브러리를 읽거나 저장하지 못했습니다" = "Čítanie alebo uloženie knižnice zlyhalo";
+"백업에서 되돌리지 못했습니다" = "Obnovenie zo zálohy zlyhalo";

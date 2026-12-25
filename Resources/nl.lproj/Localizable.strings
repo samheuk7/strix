@@ -896,7 +896,6 @@
 "실행 취소" = "Herstel";
 "자막 생성 후 광고 구간 자동으로 찾기 (자르기 전에 확인)" = "Na het maken van ondertitels automatisch reclame zoeken (controleren voor het knippen)";
 "하루에 한 번 새 버전 확인 (GitHub)" = "Eén keer per dag zoeken naar een nieuwe versie (GitHub)";
-"라이브러리에 저장하지 못했습니다" = "Bewaren in de bibliotheek is mislukt";
 "디스크 공간이나 권한을 확인하세요. 지금 바꾸는 내용은 저장되지 않을 수 있습니다." = "Controleer de schijfruimte en bevoegdheden. Wijzigingen die je nu maakt, worden mogelijk niet bewaard.";
 "새 버전을 확인하지 못했습니다" = "Zoeken naar een nieuwe versie is mislukt";
 "최신 버전을 쓰고 있습니다" = "Je hebt de nieuwste versie";
@@ -912,3 +911,11 @@
 "휴지통에서 되돌릴 수 있습니다. 지우는 파일의 태그·별점·메모·북마크는 남기는 파일로 옮깁니다." = "Je kunt bestanden terugzetten uit de prullenmand. Tags, beoordelingen, notities en bladwijzers van verwijderde bestanden gaan naar het bestand dat je houdt.";
 "확인하고 자르기…" = "Controleer en knip…";
 "선택한 구간을 뺀 새 영상을 만듭니다. 원본 파일은 그대로 둡니다." = "Maakt een nieuwe video zonder de geselecteerde delen. Het originele bestand blijft ongewijzigd.";
+"영상 목록, 태그, 별점, 북마크가 고른 시점으로 돌아갑니다. 영상과 자막 파일은 바뀌지 않으며, 지금 라이브러리도 백업으로 남깁니다. 대기 중인 작업은 취소됩니다." = "De videolijst, tags, beoordelingen en bladwijzers gaan terug naar het gekozen moment. Video- en ondertitelbestanden veranderen niet en de huidige bibliotheek blijft als reservekopie bewaard. Wachtende taken worden geannuleerd.";
+"백업이 없습니다" = "Geen reservekopieën";
+"종료하고 되돌리기" = "Stop en zet terug";
+"Strix를 다시 열면 되돌아갑니다" = "De bibliotheek wordt teruggezet wanneer je Strix opnieuw opent";
+"백업에서 되돌리기…" = "Zet terug vanaf reservekopie…";
+"하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Er wordt eenmaal per dag en vóór wijziging van de bibliotheekstructuur automatisch een reservekopie gemaakt.";
+"라이브러리를 읽거나 저장하지 못했습니다" = "Lezen of bewaren van de bibliotheek is mislukt";
+"백업에서 되돌리지 못했습니다" = "Terugzetten vanaf de reservekopie is mislukt";

@@ -896,7 +896,6 @@
 "실행 취소" = "Kumoa";
 "자막 생성 후 광고 구간 자동으로 찾기 (자르기 전에 확인)" = "Etsi mainokset automaattisesti tekstitysten luonnin jälkeen (tarkista ennen leikkaamista)";
 "하루에 한 번 새 버전 확인 (GitHub)" = "Etsi uusi versio kerran päivässä (GitHub)";
-"라이브러리에 저장하지 못했습니다" = "Kirjastoon tallentaminen ei onnistunut";
 "디스크 공간이나 권한을 확인하세요. 지금 바꾸는 내용은 저장되지 않을 수 있습니다." = "Tarkista levytila ja käyttöoikeudet. Nyt tekemäsi muutokset eivät ehkä tallennu.";
 "새 버전을 확인하지 못했습니다" = "Uuden version etsiminen ei onnistunut";
 "최신 버전을 쓰고 있습니다" = "Käytössäsi on uusin versio";
@@ -912,3 +911,11 @@
 "휴지통에서 되돌릴 수 있습니다. 지우는 파일의 태그·별점·메모·북마크는 남기는 파일로 옮깁니다." = "Voit palauttaa tiedostot roskakorista. Poistettujen tiedostojen tunnisteet, arviot, muistiinpanot ja kirjanmerkit siirtyvät säilytettävään tiedostoon.";
 "확인하고 자르기…" = "Tarkista ja leikkaa…";
 "선택한 구간을 뺀 새 영상을 만듭니다. 원본 파일은 그대로 둡니다." = "Luo uuden videon ilman valittuja osia. Alkuperäinen tiedosto ei muutu.";
+"영상 목록, 태그, 별점, 북마크가 고른 시점으로 돌아갑니다. 영상과 자막 파일은 바뀌지 않으며, 지금 라이브러리도 백업으로 남깁니다. 대기 중인 작업은 취소됩니다." = "Videoluettelo, tunnisteet, arviot ja kirjanmerkit palautuvat valitsemaasi ajankohtaan. Video- ja tekstitystiedostot eivät muutu, ja nykyinen kirjasto säilytetään varmuuskopiona. Odottavat työt perutaan.";
+"백업이 없습니다" = "Ei varmuuskopioita";
+"종료하고 되돌리기" = "Lopeta ja palauta";
+"Strix를 다시 열면 되돌아갑니다" = "Kirjasto palautetaan, kun avaat Strixin uudelleen";
+"백업에서 되돌리기…" = "Palauta varmuuskopiosta…";
+"하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Varmuuskopioidaan automaattisesti kerran päivässä ja ennen kirjaston muodon muuttamista.";
+"라이브러리를 읽거나 저장하지 못했습니다" = "Kirjaston lukeminen tai tallentaminen ei onnistunut";
+"백업에서 되돌리지 못했습니다" = "Varmuuskopiosta palauttaminen ei onnistunut";

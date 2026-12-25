@@ -25,6 +25,7 @@ final class AppModel: ObservableObject {
     let jobs: JobQueue
     @Published var locked: Bool
     @Published var showSupport = false
+    @Published var showBackups = false
     @Published var activeSettingsTab: SettingsSectionTab? = nil
     /// 왼쪽 사이드바 표시 여부 (툴바 버튼 없이 ⌃⌘S 로 여닫음, 다음 실행에도 유지)
     @Published var showSidebar: Bool = UserDefaults.standard.object(forKey: "showSidebar") as? Bool ?? true {
@@ -72,7 +73,14 @@ final class AppModel: ObservableObject {
         DispatchQueue.global(qos: .utility).async { CheckpointStore.purgeStale() }
         let db: Database
         var dbOpenError: String?
-        do { db = try Database(path: AppPaths.database.path) } catch {
+        do { try AppModel.restorePickedBackup() } catch {
+            // 되돌리지 못하면 지금 라이브러리를 그대로 엶
+            let message = error.shownDescription
+            DispatchQueue.main.async { AppModel.notice(L("백업에서 되돌리지 못했습니다"), message) }
+        }
+        do {
+            db = try Database(path: AppPaths.database.path, backups: AppPaths.backups.path)
+        } catch {
             // Last resort: in-memory DB so the app still opens and can show the error (RootView's alert).
             db = try! Database(path: ":memory:")
             dbOpenError = L("라이브러리 파일을 열지 못했습니다. 지금은 빈 임시 라이브러리로 열려 있어서, 이번에 바꾸는 내용은 저장되지 않습니다.")
@@ -98,19 +106,22 @@ final class AppModel: ObservableObject {
     /// 앱을 시작할 때: 기록 백업, 보관 기간이 지난 기록 정리, 바뀐 파일 확인. 이후 디스크 연결이나 코덱 설치 때 다시 확인합니다.
     private func maintainLibrary() {
         let failedOnce = SharedFlag()
-        db.onWriteError = { message in
+        db.onError = { message in
             DispatchQueue.main.async {
                 guard !failedOnce.value else { return }
                 failedOnce.value = true
-                Self.notice(L("라이브러리에 저장하지 못했습니다"), L("디스크 공간이나 권한을 확인하세요. 지금 바꾸는 내용은 저장되지 않을 수 있습니다.") + "\n\n" + message)
+                Self.notice(L("라이브러리를 읽거나 저장하지 못했습니다"), L("디스크 공간이나 권한을 확인하세요. 지금 바꾸는 내용은 저장되지 않을 수 있습니다.") + "\n\n" + message)
             }
         }
-        let backups = AppPaths.sub("backups").path
-        DispatchQueue.global(qos: .utility).async {
-            do { try Database.dailyBackUp(AppPaths.database.path, in: backups) } catch { NSLog("Strix: library backup failed: %@", "\(error)") }
+        // 백업을 먼저 끝낸 뒤에 기록을 정리하고 스캔
+        let source = AppPaths.database.path, backups = AppPaths.backups.path
+        Task { [weak self] in
+            await Task.detached(priority: .utility) {
+                do { try Database.dailyBackUp(source, in: backups) } catch { NSLog("Strix: library backup failed: %@", "\(error)") }
+            }.value
+            self?.library.purgeRemoved()
+            self?.rescan()
         }
-        library.purgeRemoved()
-        rescan()
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -126,6 +137,27 @@ final class AppModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.checkForUpdateDaily() }
             .store(in: &watchCancellables)
+    }
+
+    // MARK: 백업에서 되돌리기
+
+    private static let restoreKey = "restoreBackup"
+
+    /// 열려 있는 라이브러리는 바꿀 수 없으므로, 고른 백업을 적어 두고 종료한 뒤 다음에 열 때 바꿉니다.
+    func restoreOnNextLaunch(_ backup: String) {
+        UserDefaults.standard.set(backup, forKey: Self.restoreKey)
+        // 창에 시트가 떠 있으면 macOS가 종료를 막으므로 먼저 허용
+        for window in NSApp.windows { window.preventsApplicationTerminationWhenModal = false }
+        NSApp.terminate(nil)
+    }
+
+    private static func restorePickedBackup() throws {
+        let d = UserDefaults.standard
+        guard let backup = d.string(forKey: restoreKey) else { return }
+        d.removeObject(forKey: restoreKey)
+        try LibraryBackup.restore(backup, to: AppPaths.database.path, in: AppPaths.backups.path)
+        // 대기 중이던 작업은 바뀌기 전 라이브러리의 영상 번호를 가리키므로 이어 하지 않음
+        d.removeObject(forKey: "pendingJobs")
     }
 
     func rescan() {
@@ -489,6 +521,10 @@ struct RootView: View {
             SupportView()
                 .environmentObject(settings)
         }
+        .sheet(isPresented: $app.showBackups) {
+            BackupRestoreSheet()
+                .environmentObject(app)
+        }
         .sheet(item: $app.folderEdit) { request in
             FolderEditSheet(request: request)
                 .environmentObject(app)
@@ -501,6 +537,10 @@ struct RootView: View {
             Button(L("Finder에서 보기")) {
                 NSWorkspace.shared.activateFileViewerSelecting([AppPaths.database])
                 app.fatalError = nil
+            }
+            Button(L("백업에서 되돌리기…")) {
+                app.fatalError = nil
+                DispatchQueue.main.async { app.showBackups = true }
             }
             Button(L("확인"), role: .cancel) { app.fatalError = nil }
         } message: {

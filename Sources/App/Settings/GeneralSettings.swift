@@ -7,9 +7,11 @@ import Translation
 // 설정 > 일반: 라이브러리·감시 폴더·개인정보·후원
 
 struct GeneralSettings: View {
+    @EnvironmentObject var app: AppModel
     @EnvironmentObject var settings: AppSettings
     @State private var showSetup = false
     @State private var showSupport = false
+    @State private var showBackups = false
     var body: some View {
         Form {
             Section(L("프라이버시")) {
@@ -95,6 +97,11 @@ struct GeneralSettings: View {
             Section(L("데이터 · 초기 설정")) {
                 LabeledContent(L("라이브러리 위치"), value: AppPaths.support.path)
                 HStack {
+                    Button(L("백업에서 되돌리기…")) { showBackups = true }
+                    Text(L("하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                HStack {
                     Button(L("Finder에서 열기")) { NSWorkspace.shared.open(AppPaths.support) }
                     Button(L("작업 캐시 비우기")) {
                         try? FileManager.default.removeItem(at: AppPaths.work)
@@ -108,6 +115,9 @@ struct GeneralSettings: View {
         .formStyle(.grouped)
         .sheet(isPresented: $showSetup) {
             SetupWizardView().environmentObject(settings)
+        }
+        .sheet(isPresented: $showBackups) {
+            BackupRestoreSheet().environmentObject(app)
         }
         .sheet(isPresented: $showSupport) {
             SupportView().environmentObject(settings)

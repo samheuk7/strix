@@ -896,7 +896,6 @@
 "실행 취소" = "Annulla modifica";
 "자막 생성 후 광고 구간 자동으로 찾기 (자르기 전에 확인)" = "Cerca automaticamente le pubblicità dopo la creazione dei sottotitoli (controllo prima del taglio)";
 "하루에 한 번 새 버전 확인 (GitHub)" = "Cerca una nuova versione una volta al giorno (GitHub)";
-"라이브러리에 저장하지 못했습니다" = "Impossibile salvare nella libreria";
 "디스크 공간이나 권한을 확인하세요. 지금 바꾸는 내용은 저장되지 않을 수 있습니다." = "Controlla lo spazio su disco e i permessi. Le modifiche che fai ora potrebbero non essere salvate.";
 "새 버전을 확인하지 못했습니다" = "Impossibile cercare una nuova versione";
 "최신 버전을 쓰고 있습니다" = "Hai la versione più recente";
@@ -912,3 +911,11 @@
 "휴지통에서 되돌릴 수 있습니다. 지우는 파일의 태그·별점·메모·북마크는 남기는 파일로 옮깁니다." = "Puoi recuperare i file dal Cestino. Tag, valutazioni, note e segnalibri dei file eliminati passano al file che conservi.";
 "확인하고 자르기…" = "Controlla e taglia…";
 "선택한 구간을 뺀 새 영상을 만듭니다. 원본 파일은 그대로 둡니다." = "Crea un nuovo video senza le parti selezionate. Il file originale non viene modificato.";
+"영상 목록, 태그, 별점, 북마크가 고른 시점으로 돌아갑니다. 영상과 자막 파일은 바뀌지 않으며, 지금 라이브러리도 백업으로 남깁니다. 대기 중인 작업은 취소됩니다." = "L’elenco dei video, i tag, le valutazioni e i segnalibri tornano al momento scelto. I file video e dei sottotitoli non cambiano e la libreria attuale viene conservata come backup. Le operazioni in attesa vengono annullate.";
+"백업이 없습니다" = "Nessun backup";
+"종료하고 되돌리기" = "Esci e ripristina";
+"Strix를 다시 열면 되돌아갑니다" = "La libreria viene ripristinata alla riapertura di Strix";
+"백업에서 되돌리기…" = "Ripristina da backup…";
+"하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Backup automatico una volta al giorno e prima di modificare il formato della libreria.";
+"라이브러리를 읽거나 저장하지 못했습니다" = "Impossibile leggere o salvare la libreria";
+"백업에서 되돌리지 못했습니다" = "Impossibile ripristinare dal backup";

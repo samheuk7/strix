@@ -25,6 +25,7 @@ let coreSources = [
     "Whisper/TranscriptPostProcessor.swift",
     "Whisper/TranscriptQuality.swift",
     "Database.swift",
+    "LibraryBackup.swift",
     "LibraryIndex.swift",
     "TranscriptSearch.swift",
     "JobModels.swift",

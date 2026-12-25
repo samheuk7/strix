@@ -44,17 +44,19 @@ enum DBError: Error, LocalizedError {
 final class Database: @unchecked Sendable {
     private var handle: OpaquePointer?
     private let lock = NSRecursiveLock()
-    /// 기록하지 못한 오류(디스크가 가득 참 등)를 알립니다. 어느 스레드에서든 불릴 수 있습니다.
-    var onWriteError: (@Sendable (String) -> Void)?
+    /// 읽거나 기록하지 못한 오류(디스크가 가득 참, 파일 손상 등)를 알립니다. 어느 스레드에서든 불릴 수 있습니다.
+    var onError: (@Sendable (String) -> Void)?
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
-    init(path: String) throws {
+    /// - backups: 라이브러리 형식을 바꿔야 하면, 바꾸기 전에 이 폴더에 사본을 만듭니다.
+    init(path: String, backups: String? = nil) throws {
         if sqlite3_open_v2(path, &handle, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) != SQLITE_OK {
             throw DBError.sqlite(String(cString: sqlite3_errmsg(handle)))
         }
         sqlite3_busy_timeout(handle, 5000)
         try exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")
-        try migrate()
+        try migrate(path: path, backups: backups)
+        try checkReadable()
     }
 
     deinit { sqlite3_close_v2(handle) }
@@ -79,7 +81,7 @@ final class Database: @unchecked Sendable {
             let message = String(cString: sqlite3_errmsg(handle))
             NSLog("Strix SQL error: %@ — %@", message, sql)
             // 중복 값처럼 정상적으로 걸러지는 경우는 알리지 않음
-            if rc != SQLITE_CONSTRAINT { onWriteError?(message) }
+            if rc != SQLITE_CONSTRAINT { onError?(message) }
         }
         return sqlite3_last_insert_rowid(handle)
     }
@@ -92,7 +94,8 @@ final class Database: @unchecked Sendable {
         let n = sqlite3_column_count(stmt)
         var names: [String] = []
         for i in 0..<n { names.append(String(cString: sqlite3_column_name(stmt, i))) }
-        while sqlite3_step(stmt) == SQLITE_ROW {
+        var rc = sqlite3_step(stmt)
+        while rc == SQLITE_ROW {
             var dict: [String: SQLValue] = [:]
             dict.reserveCapacity(Int(n))
             for i in 0..<n {
@@ -106,6 +109,12 @@ final class Database: @unchecked Sendable {
                 dict[names[Int(i)]] = v
             }
             rows.append(Row(values: dict))
+            rc = sqlite3_step(stmt)
+        }
+        if rc != SQLITE_DONE {
+            let message = String(cString: sqlite3_errmsg(handle))
+            NSLog("Strix SQL read error: %@ — %@", message, sql)
+            onError?(message)
         }
         return rows
     }
@@ -126,7 +135,7 @@ final class Database: @unchecked Sendable {
         guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK else {
             let message = String(cString: sqlite3_errmsg(handle))
             NSLog("Strix SQL prepare error: %@ — %@", message, sql)
-            onWriteError?(message)
+            onError?(message)
             return nil
         }
         for (i, a) in args.enumerated() {
@@ -163,7 +172,7 @@ final class Database: @unchecked Sendable {
         try FileManager.default.moveItem(atPath: part, toPath: target)
     }
 
-    /// 하루에 한 번 `folder`에 사본을 만들고 최근 것만 남깁니다. 오늘 만든 사본이 있으면 아무것도 하지 않습니다.
+    /// 하루에 한 번 `folder`에 사본을 만들고 최근 것만 남깁니다. 오늘 만든 사본이 있거나 라이브러리가 비어 있으면 아무것도 하지 않습니다.
     @discardableResult
     static func dailyBackUp(_ source: String, in folder: String, keep: Int = 5, now: Date = Date()) throws -> Bool {
         let day = DateFormatter()
@@ -171,7 +180,7 @@ final class Database: @unchecked Sendable {
         day.dateFormat = "yyyy-MM-dd"
         let fm = FileManager.default
         let target = folder + "/library-\(day.string(from: now)).sqlite"
-        guard fm.fileExists(atPath: source), !fm.fileExists(atPath: target) else { return false }
+        guard !fm.fileExists(atPath: target), (LibraryBackup.videoCount(source) ?? 0) > 0 else { return false }
         try backUp(source, to: target)
         let old = try fm.contentsOfDirectory(atPath: folder)
             .filter { $0.hasPrefix("library-") && $0.hasSuffix(".sqlite") }.sorted().dropLast(keep)
@@ -181,7 +190,19 @@ final class Database: @unchecked Sendable {
 
     // MARK: - Schema
 
-    private func migrate() throws {
+    /// 앱이 쓰는 열이 모두 있는지 확인합니다. 읽지 못하는 라이브러리를 빈 목록으로 보여 주지 않고 오류로 알리기 위함입니다.
+    private func checkReadable() throws {
+        for sql in ["SELECT id, path, name, added FROM roots",
+                    "SELECT id, root_id, path, title, size, mtime, added, duration, width, height, vcodec, acodec, bitrate, audio_tracks, sub_tracks, qhash, rating, play_count, last_played, resume_pos, note, missing, probed, trashed_at FROM videos",
+                    "SELECT id, name, color, category FROM tags", "SELECT video_id, tag_id FROM video_tags",
+                    "SELECT id, video_id, time, title, created FROM bookmarks",
+                    "SELECT id, video_id, lang, kind, path, created, model, edited FROM subtitles",
+                    "SELECT text, video_id, sub_id, start FROM cues_fts"] {
+            try exec(sql + " LIMIT 1")
+        }
+    }
+
+    private func migrate(path: String, backups: String?) throws {
         let version = scalarInt("PRAGMA user_version")
         if version < 1 {
             try exec("""
@@ -228,6 +249,7 @@ final class Database: @unchecked Sendable {
         if !hasColumn("edited", in: "subtitles") { changes.append("ALTER TABLE subtitles ADD COLUMN edited INTEGER DEFAULT 0;") }
         if version < 2 { changes.append("PRAGMA user_version = 2;") }
         guard !changes.isEmpty else { return }
+        if let backups, scalarInt("SELECT COUNT(*) FROM videos") > 0 { try LibraryBackup.beforeChange(path, in: backups) }
         do { try exec("BEGIN IMMEDIATE; " + changes.joined(separator: " ") + " COMMIT;") } catch {
             try? exec("ROLLBACK")
             throw error

@@ -896,7 +896,6 @@
 "실행 취소" = "Geri Al";
 "자막 생성 후 광고 구간 자동으로 찾기 (자르기 전에 확인)" = "Altyazı oluşturulduktan sonra reklamları otomatik bul (kesmeden önce gözden geçir)";
 "하루에 한 번 새 버전 확인 (GitHub)" = "Günde bir kez yeni sürümü denetle (GitHub)";
-"라이브러리에 저장하지 못했습니다" = "Arşive kaydedilemedi";
 "디스크 공간이나 권한을 확인하세요. 지금 바꾸는 내용은 저장되지 않을 수 있습니다." = "Disk alanını ve izinleri denetleyin. Şimdi yaptığınız değişiklikler kaydedilmeyebilir.";
 "새 버전을 확인하지 못했습니다" = "Yeni sürüm denetlenemedi";
 "최신 버전을 쓰고 있습니다" = "En son sürümü kullanıyorsunuz";
@@ -912,3 +911,11 @@
 "휴지통에서 되돌릴 수 있습니다. 지우는 파일의 태그·별점·메모·북마크는 남기는 파일로 옮깁니다." = "Dosyaları Çöp Sepeti’nden geri alabilirsiniz. Silinen dosyaların etiketleri, puanları, notları ve yer imleri tuttuğunuz dosyaya taşınır.";
 "확인하고 자르기…" = "Gözden Geçir ve Kes…";
 "선택한 구간을 뺀 새 영상을 만듭니다. 원본 파일은 그대로 둡니다." = "Seçilen bölümler olmadan yeni bir video oluşturur. Özgün dosya değişmez.";
+"영상 목록, 태그, 별점, 북마크가 고른 시점으로 돌아갑니다. 영상과 자막 파일은 바뀌지 않으며, 지금 라이브러리도 백업으로 남깁니다. 대기 중인 작업은 취소됩니다." = "Video listesi, etiketler, puanlar ve yer imleri seçtiğiniz zamana döner. Video ve altyazı dosyaları değişmez, şimdiki arşiv de yedek olarak saklanır. Bekleyen işler iptal edilir.";
+"백업이 없습니다" = "Yedek yok";
+"종료하고 되돌리기" = "Çık ve Geri Yükle";
+"Strix를 다시 열면 되돌아갑니다" = "Arşiv, Strix’i yeniden açtığınızda geri yüklenir";
+"백업에서 되돌리기…" = "Yedekten Geri Yükle…";
+"하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Günde bir kez ve arşiv biçimi değiştirilmeden önce otomatik olarak yedeklenir.";
+"라이브러리를 읽거나 저장하지 못했습니다" = "Arşiv okunamadı veya kaydedilemedi";
+"백업에서 되돌리지 못했습니다" = "Yedekten geri yüklenemedi";

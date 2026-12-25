@@ -69,7 +69,7 @@ macOS 15 이상, Apple Silicon과 Intel Mac을 지원합니다. 다만 Apple 온
 - **대사 검색**: 모든 자막(AI 생성 + 기존 SRT/SMI)의 대사를 검색하고, 결과를 누르면 그 장면부터 재생합니다. ⇧⌘F
 - **파일 이동 추적**: 내용 지문(크기 + 3구간 해시)으로 옮기거나 이름을 바꾼 파일을 다시 연결하고 태그·별점·자막을 유지합니다. 라이브러리 폴더 사이에서 옮겨도 이어집니다.
 - **자동 스캔**: 앱을 열 때와 외장 디스크를 연결할 때 바뀐 파일을 확인합니다.
-- **기록 보관**: 휴지통으로 옮기거나 목록에서 뺀 영상의 태그·별점·북마크는 60일 동안 보관합니다. 그 안에 파일이 돌아오면 다시 연결합니다. 라이브러리 기록은 하루에 한 번 `backups` 폴더에 백업하고 최근 5개를 남깁니다.
+- **기록 보관**: 휴지통으로 옮기거나 목록에서 뺀 영상의 태그·별점·북마크는 60일 동안 보관합니다. 그 안에 파일이 돌아오면 다시 연결합니다. 라이브러리 기록은 하루에 한 번, 그리고 업데이트로 형식을 바꾸기 전에 자동으로 백업합니다(각각 최근 5개). `설정 > 일반 > 백업에서 되돌리기…`로 되돌립니다.
 - **광고 자르기**: 광고로 보이는 구간을 찾아 보여 주고, 확인한 구간만 뺀 새 영상을 만듭니다. 원본은 그대로 둡니다.
 - **폴더 편집**: 사이드바의 폴더를 오른쪽 클릭해 새 폴더 만들기, 이름 바꾸기, 이동, 휴지통으로 이동을 합니다. 디스크의 실제 폴더가 바뀌며 태그·별점·자막·이어보기는 유지됩니다. 영상은 오른쪽 클릭 > `폴더로 이동…`으로 자막 파일과 함께 옮깁니다(같은 디스크 안에서만).
 - **사이드바 메인 항목**: 전체 영상, 최근 추가, 이어 보기, 안 본 영상, 자막 없음을 `메인` 제목 옆 버튼에서 하나씩 숨기거나 다시 표시합니다.
@@ -187,6 +187,7 @@ Sources/App/
   Localization.swift  화면 언어 선택, 번역 표
   Database.swift      SQLite (WAL, FTS5 trigram 대사 인덱스)
   Library.swift       라이브러리 상태, 스캐너, 북마크
+  LibraryBackup.swift 라이브러리 백업과 되돌리기
   LibraryIndex.swift  디스크의 파일과 DB 맞추기(이동 추적, 기록 보관, 자막 연결)
   Tools.swift         외부 도구 탐색, 프로세스 실행, 프로브, 병렬 호버 프리뷰, 해시
   Whisper/            온디바이스 음성 인식 파이프라인 (Catalog, AudioExtractor, SpeechSegmenter, LanguageDetector, Backend/Session, CheckpointStore, TranscriptPostProcessor, TranscriptQuality, Pipeline)
@@ -202,8 +203,6 @@ Sources/App/
 Resources/*.lproj     화면 언어별 번역
 Sources/CShim/        런타임 동적 로드 C 브리지 (없어도 빌드·실행 가능)
 ```
-
-백업으로 되돌리려면 Strix를 종료하고, 아래 폴더의 `library.sqlite`, `library.sqlite-wal`, `library.sqlite-shm`을 다른 곳으로 옮긴 뒤 `backups/library-날짜.sqlite`를 복사해 `library.sqlite`로 이름을 바꿉니다.
 
 데이터 위치: `~/Library/Application Support/Strix/` (`STRIX_SUPPORT_DIR` 환경변수로 변경 가능)
 

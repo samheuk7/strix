@@ -896,7 +896,6 @@
 "실행 취소" = "Visszavonás";
 "자막 생성 후 광고 구간 자동으로 찾기 (자르기 전에 확인)" = "Reklámok automatikus keresése a feliratkészítés után (ellenőrzés vágás előtt)";
 "하루에 한 번 새 버전 확인 (GitHub)" = "Új verzió keresése naponta egyszer (GitHub)";
-"라이브러리에 저장하지 못했습니다" = "Nem sikerült menteni a könyvtárba";
 "디스크 공간이나 권한을 확인하세요. 지금 바꾸는 내용은 저장되지 않을 수 있습니다." = "Ellenőrizze a lemezterületet és az engedélyeket. A mostani módosítások esetleg nem mentődnek.";
 "새 버전을 확인하지 못했습니다" = "Nem sikerült új verziót keresni";
 "최신 버전을 쓰고 있습니다" = "A legújabb verziót használja";
@@ -912,3 +911,11 @@
 "휴지통에서 되돌릴 수 있습니다. 지우는 파일의 태그·별점·메모·북마크는 남기는 파일로 옮깁니다." = "A fájlok visszaállíthatók a Kukából. A törölt fájlok címkéi, értékelései, jegyzetei és könyvjelzői a megtartott fájlhoz kerülnek.";
 "확인하고 자르기…" = "Ellenőrzés és vágás…";
 "선택한 구간을 뺀 새 영상을 만듭니다. 원본 파일은 그대로 둡니다." = "Új videót készít a kijelölt részek nélkül. Az eredeti fájl nem változik.";
+"영상 목록, 태그, 별점, 북마크가 고른 시점으로 돌아갑니다. 영상과 자막 파일은 바뀌지 않으며, 지금 라이브러리도 백업으로 남깁니다. 대기 중인 작업은 취소됩니다." = "A videólista, a címkék, az értékelések és a könyvjelzők visszaállnak a kiválasztott időpontra. A videó- és feliratfájlok nem változnak, a jelenlegi könyvtár pedig biztonsági mentésként megmarad. A várakozó feladatok törlődnek.";
+"백업이 없습니다" = "Nincs biztonsági mentés";
+"종료하고 되돌리기" = "Kilépés és visszaállítás";
+"Strix를 다시 열면 되돌아갑니다" = "A könyvtár a Strix következő megnyitásakor áll vissza";
+"백업에서 되돌리기…" = "Visszaállítás biztonsági mentésből…";
+"하루에 한 번, 그리고 라이브러리 형식을 바꾸기 전에 자동으로 백업합니다." = "Naponta egyszer és a könyvtár formátumának módosítása előtt automatikusan biztonsági mentés készül.";
+"라이브러리를 읽거나 저장하지 못했습니다" = "Nem sikerült olvasni vagy menteni a könyvtárat";
+"백업에서 되돌리지 못했습니다" = "Nem sikerült visszaállítani a biztonsági mentésből";

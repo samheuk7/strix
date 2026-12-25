@@ -127,7 +127,7 @@ struct DatabaseTests {
         final class Box: @unchecked Sendable { var messages: [String] = [] }
         let box = Box()
         let db = try Database(path: ":memory:")
-        db.onWriteError = { box.messages.append($0) }
+        db.onError = { box.messages.append($0) }
         addVideo(db)
         db.run("INSERT INTO videos(root_id, path, title, added) VALUES(1,'/v/a.mp4','a',1)")
         #expect(box.messages.isEmpty)
