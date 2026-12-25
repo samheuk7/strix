@@ -263,13 +263,17 @@ struct VideoInspector: View {
                                 .padding(.horizontal, 5).padding(.vertical, 1)
                                 .background(Capsule().fill(subColor.opacity(0.14)))
                                 .foregroundStyle(subColor)
-                            Text(s.fileName).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             if let p = problems[s.id] {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .font(.caption2).foregroundStyle(.orange)
                                     .help(L("문제: \(p) — 재생 시 자동 선택에서 제외됩니다"))
                             }
                             Spacer()
+                            // 파일명 대신 폴더를 열어 파일을 보여 줍니다
+                            Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.path)]) } label: { Image(systemName: "folder") }
+                                .buttonStyle(.borderless)
+                                .help(L("Finder에서 보기"))
+                                .accessibilityLabel(L("Finder에서 보기"))
                             Menu {
                                 if settings.enableTranslation {
                                     Button("\(settings.targetLanguagesLabel), \(settings.translationProvider.shortBadge)") { jobs.enqueueTranslate(s) }
