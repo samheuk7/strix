@@ -262,8 +262,8 @@ final class PlayerModel: ObservableObject {
         let tmp = out.deletingPathExtension().appendingPathExtension("part.mp4")
         var args = ["-hide_banner", "-nostdin", "-y", "-i", v.path, "-map", "0:v:0", "-map", "0:a?", "-sn"]
         args += copyable ? ["-c:v", "copy", "-tag:v", v.vcodec.lowercased() == "h264" ? "avc1" : "hvc1"]
-                         : ["-c:v", "h264_videotoolbox", "-b:v", "6M"]
-        args += ["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp.path]
+                         : ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-b:v", "6M"]
+        args += ["-c:a", "aac_at", "-b:a", "192k", "-movflags", "+faststart", tmp.path]
         let dur = max(1, v.duration)
         compatTask = Task { [weak self] in
             let res = try? await runProcess(ff, args, onLine: { line in

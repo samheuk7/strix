@@ -666,8 +666,8 @@ enum AdCutter {
             let fc = fcParts.joined(separator: ";") + ";\(concatInputs)concat=n=\(keeps.count):v=1:a=\(tracks)[outv]" + audioOuts.joined()
             var args = ["-hide_banner", "-nostdin", "-y", "-i", videoPath, "-filter_complex", fc, "-map", "[outv]"]
             for out in audioOuts { args += ["-map", out] }
-            args += ["-c:v", "h264_videotoolbox", "-b:v", "6000k"]
-            if tracks > 0 { args += ["-c:a", "aac", "-b:a", "192k"] }
+            args += ["-c:v", "h264_videotoolbox", "-allow_sw", "1", "-b:v", "6000k"]
+            if tracks > 0 { args += ["-c:a", "aac_at", "-b:a", "192k"] }
             args += ["-movflags", "+faststart", tmpOut.path]
             let r = try await runProcess(ff, args, lowPriority: lowPriority, onStart: onPID)
             guard r.status == 0 else {

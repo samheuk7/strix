@@ -53,7 +53,7 @@ jobs:
           file build/Strix.app/Contents/MacOS/Strix
 
   # Release builds, one per architecture: the speech engine (whisper.cpp) is inside the app; the playback
-  # codecs (libmpv + FFmpeg, ffmpeg/ffprobe sharing its libraries) go into a separate codec pack that users
+  # codecs (libmpv + FFmpeg built from source without encoders for patented formats) go into a separate codec pack that users
   # download in the app when they need it ("범용 코덱 다운로드"). The app pins the pack's SHA-256.
   # These take the most macOS minutes, so they run only for v* tags and manual runs (Actions > CI > Run workflow).
   package:

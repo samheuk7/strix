@@ -49,6 +49,8 @@ SOFTWARE.
 
 배포용 `Strix.app`(`SLIM=1 ./build.sh release`)에는 libmpv·FFmpeg가 들어 있지 않습니다. 이 구성 요소는 사용자가 앱 안 `범용 코덱 다운로드`로 다운로드하는 **범용 코덱 묶음**(`strix-codecs-<arch>.zip`, GitHub Releases의 `codecs-<버전>` 태그)에 들어 있고, `~/Library/Application Support/Strix/Codecs`에 설치됩니다. 묶음 안의 `licenses/`에 GPL·LGPL 전문과 이 문서, `SOURCES.txt`(포함된 mpv·FFmpeg 버전과 소스 받는 곳)가 함께 들어 있습니다.
 
+범용 코덱 묶음의 FFmpeg는 공식 소스를 `scripts/make-ffmpeg.sh`로 빌드한 것입니다. 재생에 필요한 디코더는 모두 들어 있지만, H.264·HEVC·AAC 같은 특허 형식의 인코더(x264, x265 등)는 들어 있지 않습니다. 영상을 저장할 때 H.264와 AAC 인코딩은 macOS에 내장된 VideoToolbox와 AudioToolbox가 합니다.
+
 개발용 빌드(`./build.sh`, `SLIM` 없이)는 빌드하는 Mac에 설치된 아래 구성 요소를 `Strix.app` 안에 함께 포장합니다.
 
 - **libmpv**와 그 의존 동적 라이브러리(FFmpeg `libav*` 코덱 라이브러리 등): `Strix.app/Contents/Frameworks`. Homebrew 또는 IINA에 포함된 libmpv를 가져오며, 이 빌드들은 보통 GPL 구성으로 빌드되므로 GPL v2+ 조건을 따르는 것으로 보고 고지합니다.
