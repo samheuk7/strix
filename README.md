@@ -25,7 +25,7 @@ Windows 11용 앱도 같은 릴리스에서 받을 수 있습니다. 아래 설�
 - **실시간 자막 · 실시간 번역**: 재생 화면의 자막 메뉴에서 켜면 재생에 맞춰 자막이 나오고, Apple 온디바이스 번역으로 한국어 등 원하는 언어로 바로 옮겨 보여 줍니다(번역은 macOS 26 이상). 보기 전용이라 자막 파일은 만들지 않으며, 켜 둔 동안 자막 파일이 완성되면 그 자막으로 바뀝니다. 영상 언어와 자막 언어(원어 / 번역 / 번역+원어)를 각각 고를 수 있습니다.
 - **화면 글자 번역**: 간판·제목·메시지처럼 영상 속에 나오는 글자를 읽어 그 자리에 번역을 겹쳐 보여 줍니다(온디바이스).
 - **소리 태그 자막(SDH)**: `[음악]` `[웃음]` 같은 소리 설명이 들어간 자막(`영상.ko.sdh.srt`)을 따로 만들 수 있습니다.
-- **필요할 때만 다운로드하는 범용 코덱**: MP4·MOV 등 기본 형식은 바로 재생하고, MKV·AVI·WMV·FLV·HEVC·AV1 등은 앱 안 `범용 코덱 다운로드` 한 번으로 libmpv 재생 엔진을 설치해 재생합니다(앱 크기를 작게 유지).
+- **공식 배포처 연동 범용 코덱**: MP4·MOV 등 기본 형식은 바로 재생하고, MKV·AVI·WMV·FLV·HEVC·AV1 등은 앱 안 `범용 코덱 자동 설치` 버튼으로 공식 배포처(Homebrew · FFmpeg · mpv)에서 직접 설치해 재생합니다.
 - **쾌적한 라이브러리 & 플레이어 UX**: 병렬 키프레임 호버 미리보기, FTS5 `MATCH` 초고속 대사 검색, 드래그 앤 드롭, 작업 완료 시 열려 있는 플레이어 자막 자동 적용, 작업 큐 원클릭 컨트롤 및 키보드 단축키를 제공합니다.
 
 ## 다운로드 및 설치
@@ -36,14 +36,12 @@ macOS 15 이상, Apple Silicon과 Intel Mac을 지원합니다. 다만 Apple 온
 
 빌드된 앱은 [GitHub Releases](https://github.com/samheuk7/strix/releases)에서 받을 수 있습니다. 지금은 **베타**입니다.
 
-1. 내 Mac에 맞는 파일을 받습니다:
-   - Apple Silicon(M1 이후): `Strix-…-macos-arm64.pkg`(설치기) 또는 `Strix-…-macos-arm64.dmg` / `.zip`
-   - Intel Mac: `Strix-…-macos-x86_64.pkg`(설치기) 또는 `Strix-…-macos-x86_64.dmg` / `.zip`
-   (`strix-codecs-…zip`은 앱이 필요할 때 스스로 받는 파일이라 직접 받지 않아도 됩니다.)
-2. `.pkg`를 실행해 안내대로 설치하거나, `.dmg`를 열어 `Strix.app`을 `Applications(응용 프로그램)` 폴더로 끌어다 놓습니다(`.zip`은 압축을 푼 뒤 옮깁니다).
+1. Mac 통합 설치 파일을 받습니다(Apple Silicon · Intel 공용):
+   - `Strix-…-macos-universal.pkg`(설치기) 또는 `Strix-…-macos-universal.dmg`
+2. `.pkg`를 실행해 안내대로 설치하거나, `.dmg`를 열어 `Strix.app`을 `Applications(응용 프로그램)` 폴더로 끌어다 놓습니다.
 3. 처음 열 때 "확인되지 않은 개발자" 경고가 뜰 수 있습니다. Apple 공증을 받지 않은 앱이라서 그렇습니다. **시스템 설정 > 개인정보 보호 및 보안**으로 가서 아래쪽의 **그래도 열기**를 누르면 다음부터는 바로 열립니다.
    "손상되었기 때문에 열 수 없습니다"라고 나오면 터미널에서 `xattr -dr com.apple.quarantine /Applications/Strix.app`을 한 번 실행한 뒤 다시 여세요.
-4. MKV·AVI 같은 파일을 처음 열면 **범용 코덱 다운로드** 버튼이 나옵니다. 한 번 다운로드하면 다음부터는 바로 재생됩니다.
+4. MKV·AVI 같은 확장 형식을 처음 열면 **범용 코덱 자동 설치** 안내가 나옵니다. Homebrew(`brew install mpv ffmpeg`) 또는 공식 배포처에서 한 번 설치하면 다음부터는 바로 재생됩니다.
 
 새 버전이 나오면 앱이 하루에 한 번 GitHub에서 버전 번호를 확인해 알려 줍니다. `설정 > 일반`에서 끌 수 있고, `Strix > 새 버전 확인…`으로 직접 확인할 수도 있습니다. 설치는 위와 같은 방법으로 직접 합니다.
 
@@ -146,10 +144,10 @@ Windows 11(x64)을 지원합니다. 자막 번역까지 따로 설치할 것 없
 
 | 구성 요소 | 용도 | 설치 |
 |---|---|---|
-| ffmpeg | 썸네일, 메타데이터, 오디오 추출 | 범용 코덱에 포함. 없으면 macOS 기본 기능(AVFoundation)으로 MP4·MOV 등을 처리 |
+| ffmpeg | 썸네일, 메타데이터, 오디오 추출 | 공식 배포처(`brew install mpv ffmpeg` 등)에서 직접 설치. 없으면 macOS 기본 기능(AVFoundation)으로 MP4·MOV 등을 처리 |
 | 내장 음성 인식 엔진 | 온디바이스 AI 자막 생성 | `Strix.app` 내 기본 번들 포함 |
 | 음성 인식 데이터 | 온디바이스 자막 생성 | 앱 내 1클릭 필수팩 설치 (`~/Library/Application Support/Strix/models`) |
-| libmpv | MKV/AVI/WMV/HEVC/AV1 등 모든 형식 바로 재생 | 앱 안 `범용 코덱 다운로드` (`~/Library/Application Support/Strix/Codecs`). 개발용 빌드(`./build.sh`)는 앱 안에 포함, 배포용 빌드(`SLIM=1 ./build.sh release`)는 빼고 만듦 |
+| libmpv | MKV/AVI/WMV/HEVC/AV1 등 모든 형식 바로 재생 | 앱 안 `범용 코덱 자동 설치` 또는 공식 배포처(`brew install mpv ffmpeg`)에서 직접 설치해 자동 감지 |
 | 번역 엔진 (선택) | 자막 번역 | macOS 온디바이스 기본 지원 · `설정 > 부가 기능`에서 외부 AI API 활성화 |
 
 ### 구조
@@ -182,9 +180,9 @@ Sources/CShim/        런타임 동적 로드 C 브리지 (없어도 빌드·실
 
 ## 라이선스 (License)
 
-Strix는 [GNU General Public License v3.0](LICENSE)으로 배포됩니다. 앱에 GPL 라이선스인 libmpv가 함께 포장되기 때문입니다. Copyright (C) 2026 samheuk7
+Strix는 [독점 소프트웨어 라이선스](LICENSE)(All Rights Reserved)로 배포됩니다. Copyright (c) 2026 김태범 (TaeBeom Kim). 제3자 오픈소스 구성 요소 고지는 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)를 참고하세요.
 
-이 소프트웨어는 "있는 그대로" 제공되며, 관련 법이 허용하는 범위에서 어떤 보증도 하지 않습니다. 사용으로 생긴 영상·자막 등 데이터 손실이나 그 밖의 손해에 대해 개발자는 책임지지 않습니다. 자세한 내용은 [LICENSE](LICENSE) 15~17조를 참고하세요.
+이 소프트웨어는 "있는 그대로" 제공되며, 관련 법이 허용하는 범위에서 어떤 보증도 하지 않습니다. 사용으로 생긴 영상·자막 등 데이터 손실이나 그 밖의 손해에 대해 개발자는 책임지지 않습니다. 자세한 내용은 [LICENSE](LICENSE)를 참고하세요.
 
 Strix로 만들거나 번역한 자막의 이용과 배포, 저작권을 비롯한 관련 법 준수에 대한 책임은 자막을 만든 사용자에게 있습니다. 관련 법이 허용하는 범위에서 개발자는 사용자가 만든 자막과 그 이용으로 생긴 문제에 책임을 지지 않습니다.
 
