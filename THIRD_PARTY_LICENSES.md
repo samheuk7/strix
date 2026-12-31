@@ -1,6 +1,6 @@
 # Third-Party Open Source Licenses
 
-Strix 자체는 [GNU General Public License v3.0](LICENSE)으로 배포됩니다.
+Strix 자체는 [독점 소프트웨어 라이선스](LICENSE)로 배포됩니다.
 
 Strix는 아래와 같은 오픈소스 소프트웨어와 모델을 활용하거나 선택적으로 연동합니다. 본 문서는 GitHub 저장소와 빌드된 앱(`Strix.app/Contents/Resources/Licenses`)에서의 오픈소스 라이선스 고지용으로 제공됩니다.
 
@@ -11,8 +11,8 @@ Strix는 아래와 같은 오픈소스 소프트웨어와 모델을 활용하거
 | **Kotoba-Whisper v2.0** (`kotoba-tech/kotoba-whisper-v2.0-ggml`) | 일본어 특화 음성 인식 모델 가중치 (사용자 선택 다운로드) | MIT License | https://huggingface.co/kotoba-tech/kotoba-whisper-v2.0-ggml |
 | **Silero VAD** (`ggml-silero-v5.1.2.bin`) | 신경망 음성 구간 감지 모델 (사용자 선택 다운로드) | MIT License | https://github.com/snakers4/silero-vad |
 | **SQLite** | 로컬 라이브러리 및 FTS5 대사 검색 데이터베이스 (macOS 시스템 라이브러리) | Public Domain | https://www.sqlite.org |
-| **FFmpeg** (`ffmpeg`, `ffprobe`, libav* 라이브러리) | 썸네일·메타데이터·오디오 추출, libmpv 코덱 (빌드 환경에 따라 `Strix.app` 내장 번들) | LGPL v2.1+ / GPL v2+ | https://ffmpeg.org |
-| **mpv / libmpv** 및 의존 라이브러리 | 모든 형식 영상 재생 엔진 (`Strix.app` 내장 번들) | GPL v2+ / LGPL v2.1+ | https://mpv.io |
+| **FFmpeg** (`ffmpeg`, `ffprobe`, libav* 라이브러리) | 썸네일·메타데이터·오디오 추출 (앱에 미포함 · 사용자가 공식 배포처에서 직접 설치) | LGPL v2.1+ / GPL v2+ | https://ffmpeg.org |
+| **mpv / libmpv** 및 의존 라이브러리 | 확장 형식 영상 재생 엔진 (앱에 미포함 · 사용자가 공식 배포처에서 직접 설치) | GPL v2+ / LGPL v2.1+ | https://mpv.io |
 
 ---
 
